@@ -1892,6 +1892,13 @@
     color:#0b1622;
   }
   .damage-type-btn.star::before{ content:'⭐ '; }
+  /* 손상 구분 칩(기존손상 / 신규손상 / 전경) — 전경은 손상이 아닌 사진(시점·종점·전체전경 등) */
+  .origin-chips{ display:flex; gap:6px; margin:2px 0 8px; }
+  .origin-chips button{ flex:1; min-height:44px; border-radius:10px; border:1.5px solid var(--line); background:var(--panel-2); color:var(--text); font-family:inherit; font-size:14px; font-weight:700; cursor:pointer; }
+  .origin-chips button.active.existing{ background:rgba(192,57,43,0.12); border-color:#C0392B; color:#C0392B; }
+  .origin-chips button.active.new{ background:rgba(46,109,164,0.14); border-color:#2E6DA4; color:#2E6DA4; }
+  .origin-chips button.active.scenic{ background:rgba(31,138,76,0.14); border-color:#1F8A4C; color:#1F8A4C; }
+  .scenic-note{ font-size:12px; color:var(--muted); margin:2px 0 6px; }
   .damage-fields{
     display:flex;
     flex-direction:column;
@@ -3597,7 +3604,7 @@
   // 빌드 식별자 — service-worker.js 의 CACHE_NAME 과 함께 올린다. 진단로그의
   // "앱 시작" 항목에 찍혀서, 두 기기가 서로 다른 버전을 쓰고 있는지(=한쪽 PWA가
   // 옛 캐시를 물고 있는지) 바로 확인할 수 있다.
-  const PS_BUILD = 'v190';
+  const PS_BUILD = 'v191';
   try{ window.__PS_BUILD = PS_BUILD; }catch(e){}
   try{
     document.addEventListener('DOMContentLoaded', ()=>{
@@ -6678,6 +6685,8 @@
   }];
   const dmLatestRelease = () => DM_RELEASES.reduce((m, r) => (r.num > m.num ? r : m), DM_RELEASES[0]);
   // 시험용 손잡이(자동 시험이 이 화면 안의 값을 읽기 위한 것 — 동작에는 쓰이지 않는다)
+  // 시험용 진입점(화면 동작에는 쓰이지 않는다): 손상 입력 폼을 열어 칩 동작을 자동으로 확인할 때만 쓴다
+  window.__formTest = { get markers(){ return markers; }, set markers(v){ markers = v; }, get sites(){ return sites; }, setSite(id){ currentSiteId = id; }, openPreview: (mid, idx) => openPreview(mid, idx) };
   window.__dmTest = { get projects(){ return projects; }, get sites(){ return sites; }, setProject(id){ currentProjectId = id; }, snapshot: s => applyDamageMasterSnapshotIfNeeded(s), info: p => dmProjectReleaseInfo(p), resolve: (t, f) => resolveDamageStandard(t, f), latest: () => dmLatestRelease().num };
 
   // ================================================================
@@ -22411,6 +22420,18 @@
       damageBox.appendChild(damageListLabel);
 
       let damageFormBuilt = false;   // 처음 만드는 중에는 기록목록을 다시 그리지 않는다
+      // 전경(손상이 아닌 사진) 부위 칩 — 현장에서 어느 부위를 찍었는지 눌러서 고른다. 시설물 종류에 맞는 목록 + 공통.
+      const SCENIC_COMMON = ['시점', '종점', '전체전경', '상부', '하부', '측면', '진입부'];
+      const SCENIC_BY_TYPE = {
+        '사면': ['소단', '산마루', '하단부', '배수시설', '보호시설(낙석방지망·울타리)', '암반 노출부'],
+        '옹벽': ['전면부', '배면(상부사면)', '기초부', '배수시설', '통로암거·수로암거', '신축이음']
+      };
+      function scenicParts(site){
+        const t = String((site && site.facilityType) || '');
+        const key = /옹벽|벽/.test(t) ? '옹벽' : (/사면|비탈/.test(t) ? '사면' : '');
+        const extra = key ? SCENIC_BY_TYPE[key] : [].concat(SCENIC_BY_TYPE['사면'], SCENIC_BY_TYPE['옹벽'].filter(x => !SCENIC_BY_TYPE['사면'].includes(x)));
+        return SCENIC_COMMON.concat(extra.filter(x => !SCENIC_COMMON.includes(x)));
+      }
       function renderDamageRecords(){
         if(damageFormBuilt) scheduleRecordListRefresh();   // 값을 바꿨거나 손상을 추가·삭제한 경우: 기록목록도 갱신
         damageBox.querySelectorAll('.damage-record').forEach(el=>el.remove());
@@ -22449,9 +22470,88 @@
           rec.className = 'damage-record';
           const stdEntry = usingStandard ? stdList.find(x=>x.damageType===d.damageType) : null;
 
-          // 기존/신규 구분과 구간은 이 화면에서 입력하지 않는다 — 구분은 기존손상 연결 여부(연결하면 기존, 아니면 신규)로,
-          // 구간은 데스크의 '구간 자동구분 설정'(위치 m 기준)으로 정해진다. 예전에 입력된 값은 그대로 두고 데스크가 읽는다.
+          // 구간은 이 화면에서 입력하지 않는다 — 데스크의 '구간 자동구분 설정'(위치 m 기준)으로 정해진다.
+          // 구분은 칩으로 고른다: 기존손상(기존손상 연결) · 신규손상(연결 없음) · 전경(손상이 아닌 사진 — 시점·종점·전체전경 등 부위만 고름).
+          // 예전에 입력된 값은 그대로 두고, 값이 없으면 연결 여부로 정한다(연결하면 기존, 아니면 신규).
           if(!d.damageOrigin) d.damageOrigin = d.existingDamageId ? 'EXISTING' : 'NEW';
+
+          const originRow = document.createElement('div');
+          originRow.className = 'origin-chips';
+          [['EXISTING', '기존손상', 'existing'], ['NEW', '신규손상', 'new'], ['SCENIC', '전경', 'scenic']].forEach(([val, label, cls])=>{
+            const ob = document.createElement('button');
+            ob.type = 'button';
+            ob.className = cls + (d.damageOrigin === val ? ' active' : '');
+            ob.textContent = label;
+            ob.addEventListener('click', ()=>{
+              if(d.damageOrigin === val) return;
+              const before = d.damageOrigin;
+              if(val === 'SCENIC'){
+                // 전경은 손상이 아니므로 손상 내용이 들어 있으면 지울지 확인한다 (실수로 눌러 입력한 내용이 사라지지 않게)
+                const hasContent = d.damageType || d.measurement || d.cause || d.existingDamageId;
+                if(hasContent && !confirm('전경 사진으로 바꾸면 이 기록의 손상명·규모·원인·기존손상 연결이 지워집니다. 바꿀까요?')) return;
+                d.damageOrigin = 'SCENIC';
+                d.existingDamageId = null; d.damageType = ''; d.damageDetail = ''; d.measurement = ''; d.cause = ''; d.failureFactor = ''; d.evaluation = '';
+                d.repairMethod = ''; d.reinforcementMethod = ''; d.changeStatus = '';
+                d.component = (scenicParts(site).includes(d.component) ? d.component : '');   // 부위 칩은 전경 부위 목록에서 다시 고른다
+              } else if(val === 'NEW'){
+                d.damageOrigin = 'NEW'; d.existingDamageId = null;
+                if(before === 'SCENIC') d.component = '';
+              } else {
+                d.damageOrigin = 'EXISTING';   // 기존손상은 아래 '연결된 기존손상'에서 고르면 내용이 복사된다
+                if(before === 'SCENIC') d.component = '';
+              }
+              logActivity('손상 구분 변경', '지점 ' + m.num, { field:'구분', before: before || '-', after: val });
+              renderDamageRecords();
+              saveState();
+            });
+            originRow.appendChild(ob);
+          });
+          rec.appendChild(originRow);
+
+          if(d.damageOrigin === 'SCENIC'){
+            // 전경: 손상명·규모·원인·보수방안은 없고 부위만 고른다 (시점·종점·전체전경·배수시설 …)
+            const scWrap = document.createElement('div');
+            scWrap.className = 'damage-field';
+            const scLab = document.createElement('label'); scLab.textContent = '촬영 부위 (전경 사진)';
+            const scRow = document.createElement('div'); scRow.className = 'damage-type-scroll';
+            scenicParts(site).forEach(part=>{
+              const sb = document.createElement('button');
+              sb.type = 'button';
+              sb.className = 'damage-type-btn' + (d.component === part ? ' active' : '');
+              sb.textContent = part;
+              sb.addEventListener('click', ()=>{ d.component = part; renderDamageRecords(); saveState(); });
+              scRow.appendChild(sb);
+            });
+            const scOther = document.createElement('button');
+            scOther.type = 'button'; scOther.className = 'damage-type-btn'; scOther.textContent = '＋ 직접입력';
+            scOther.addEventListener('click', ()=>{
+              const custom = prompt('촬영 부위를 직접 입력하세요');
+              if(custom && custom.trim()){ d.component = custom.trim(); renderDamageRecords(); saveState(); }
+            });
+            scRow.appendChild(scOther);
+            scWrap.appendChild(scLab); scWrap.appendChild(scRow);
+            if(d.component && !scenicParts(site).includes(d.component)){
+              const cur = document.createElement('div'); cur.className = 'scenic-note'; cur.textContent = '선택된 부위: ' + d.component;
+              scWrap.appendChild(cur);
+            }
+            rec.appendChild(scWrap);
+            const note = document.createElement('div'); note.className = 'scenic-note';
+            note.textContent = '전경 사진은 손상이 아니므로 손상명·규모 없이 부위만 고릅니다. 손상 집계·보수물량에 들어가지 않습니다.';
+            rec.appendChild(note);
+            const delSc = document.createElement('button');
+            delSc.className = 'log-btn role-gated';
+            delSc.style.color = 'var(--danger)'; delSc.style.marginTop = '6px';
+            delSc.textContent = '이 전경 기록 삭제';
+            delSc.addEventListener('click', ()=>{
+              p.damages.splice(dIdx, 1);
+              logActivity('전경기록 삭제', '지점 ' + m.num + ' ' + (d.component || '(부위 미지정)'));
+              renderDamageRecords();
+              saveState();
+            });
+            rec.appendChild(delSc);
+            damageBox.appendChild(rec);
+            return;   // 이 카드는 여기서 끝 — 연결·손상명·규모·원인 입력칸을 만들지 않는다
+          }
 
           // 위치(m)는 이 화면에서 입력하지 않는다 — 도면 눈금(시점 거리표)·GPS 로 자동 계산되고, 필요하면 데스크 손상 표에서 고친다.
           // 예전에 입력된 값(drawingPosition)은 그대로 보존되어 데스크가 읽는다.
