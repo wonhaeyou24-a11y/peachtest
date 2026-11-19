@@ -6826,7 +6826,7 @@
         rows.push(['#'+m.num, '-', '-', '-', (photos.length ? '손상정보 미입력' : '미촬영'), '-'].join('\t'));
       } else {
         allDamages.forEach(d=>{
-          const origin = d.damageOrigin === 'NEW' ? '신규' : d.damageOrigin === 'EXISTING' ? '기존' : '-';
+          const origin = d.damageOrigin === 'NEW' ? '신규' : d.damageOrigin === 'EXISTING' ? '기존' : d.damageOrigin === 'SCENIC' ? '전경' : '-';
           rows.push(['#'+m.num, origin, d.section||'-', d.component||'-', d.damageType||'-', d.measurement||'-'].join('\t'));
         });
       }
@@ -21392,7 +21392,7 @@
       return [ hasPhoto ? '손상정보 미입력' : '미촬영' ];
     }
     return allDamages.map(d=>{
-      const origin = d.damageOrigin === 'NEW' ? '신규' : d.damageOrigin === 'EXISTING' ? '기존' : '-';
+      const origin = d.damageOrigin === 'NEW' ? '신규' : d.damageOrigin === 'EXISTING' ? '기존' : d.damageOrigin === 'SCENIC' ? '전경' : '-';
       const type = d.damageType || (d.component ? '상태양호' : '(손상명 없음)');   // v120: 부위만 있고 손상명이 없으면 상태양호
       const comp = d.component ? ' (' + d.component + ')' : '';
       const meas = d.measurement ? ', ' + d.measurement : '';
@@ -24354,7 +24354,7 @@
             })
           ];
           (p.damages||[]).forEach((d, dIdx)=>{
-            const originLabel = d.damageOrigin === 'EXISTING' ? '기존손상' : (d.damageOrigin === 'NEW' ? '신규손상' : null);
+            const originLabel = d.damageOrigin === 'EXISTING' ? '기존손상' : (d.damageOrigin === 'NEW' ? '신규손상' : (d.damageOrigin === 'SCENIC' ? '전경' : null));
             cellChildren.push(new Paragraph({ children:[
               new TextRun({ text:'[손상 '+(dIdx+1)+'] '+(d.damageType||'(종류 미지정)')+(d.damageDetail?' - '+d.damageDetail:''), bold:true, size:18 })
             ]}));
