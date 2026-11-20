@@ -930,6 +930,7 @@
   .log-item-mobile .lim-origin.new{ background: rgba(46,109,164,0.14); color:#2E6DA4; }
   .log-item-mobile .lim-origin.existing{ background: rgba(192,57,43,0.12); color:#C0392B; }
   .log-item-mobile .lim-origin.none{ background: var(--panel-2); color: var(--muted); }
+  .log-item-mobile .lim-origin.scenic{ background: rgba(39,134,92,0.14); color:#27865C; }
   .log-item-mobile .lim-comp{
     font-size: 12px;
     color: var(--muted);
@@ -3604,7 +3605,7 @@
   // 빌드 식별자 — service-worker.js 의 CACHE_NAME 과 함께 올린다. 진단로그의
   // "앱 시작" 항목에 찍혀서, 두 기기가 서로 다른 버전을 쓰고 있는지(=한쪽 PWA가
   // 옛 캐시를 물고 있는지) 바로 확인할 수 있다.
-  const PS_BUILD = 'v191';
+  const PS_BUILD = 'v192';
   try{ window.__PS_BUILD = PS_BUILD; }catch(e){}
   try{
     document.addEventListener('DOMContentLoaded', ()=>{
@@ -6686,7 +6687,7 @@
   const dmLatestRelease = () => DM_RELEASES.reduce((m, r) => (r.num > m.num ? r : m), DM_RELEASES[0]);
   // 시험용 손잡이(자동 시험이 이 화면 안의 값을 읽기 위한 것 — 동작에는 쓰이지 않는다)
   // 시험용 진입점(화면 동작에는 쓰이지 않는다): 손상 입력 폼을 열어 칩 동작을 자동으로 확인할 때만 쓴다
-  window.__formTest = { get markers(){ return markers; }, set markers(v){ markers = v; }, get sites(){ return sites; }, setSite(id){ currentSiteId = id; }, openPreview: (mid, idx) => openPreview(mid, idx) };
+  window.__formTest = { get markers(){ return markers; }, set markers(v){ markers = v; }, get sites(){ return sites; }, setSite(id){ currentSiteId = id; }, openPreview: (mid, idx) => openPreview(mid, idx), renderLogItem: m => renderLogItemMobile(m) };
   window.__dmTest = { get projects(){ return projects; }, get sites(){ return sites; }, setProject(id){ currentProjectId = id; }, snapshot: s => applyDamageMasterSnapshotIfNeeded(s), info: p => dmProjectReleaseInfo(p), resolve: (t, f) => resolveDamageStandard(t, f), latest: () => dmLatestRelease().num };
 
   // ================================================================
@@ -20949,8 +20950,9 @@
     const originEl = document.createElement('span');
     // 신규/기존을 아직 안 고른 손상은 "기존"이 아니라 "—"로 보여 준다 (예전엔 NEW가 아니면 전부 "기존"으로 보였다)
     const isNew = rep ? (rep.damageOrigin === 'NEW' ? true : rep.damageOrigin === 'EXISTING' ? false : null) : null;
-    originEl.className = 'lim-origin' + (isNew === true ? ' new' : isNew === false ? ' existing' : ' none');
-    originEl.textContent = isNew === true ? '신규' : isNew === false ? '기존' : '—';
+    const isScenic = !!rep && rep.damageOrigin === 'SCENIC';   // 전경(손상이 아닌 사진)은 "—"가 아니라 "전경"으로 보여 준다
+    originEl.className = 'lim-origin' + (isScenic ? ' scenic' : isNew === true ? ' new' : isNew === false ? ' existing' : ' none');
+    originEl.textContent = isScenic ? '전경' : isNew === true ? '신규' : isNew === false ? '기존' : '—';
     const _pe = priorPendingEd(m);
     if(_pe){ originEl.className = 'lim-origin existing'; originEl.textContent = '전차'; originEl.title = '전차 손상을 보고 미리 찍은 지점 — 아직 조사하지 않았습니다'; }
 
@@ -22421,16 +22423,17 @@
 
       let damageFormBuilt = false;   // 처음 만드는 중에는 기록목록을 다시 그리지 않는다
       // 전경(손상이 아닌 사진) 부위 칩 — 현장에서 어느 부위를 찍었는지 눌러서 고른다. 시설물 종류에 맞는 목록 + 공통.
-      const SCENIC_COMMON = ['시점', '종점', '전체전경', '상부', '하부', '측면', '진입부'];
+      // 전경 부위 칩: 공통(시점·종점·전체전경) + 시설물별. 옹벽은 상부·하부·측면·신축이음을 쓰지 않고 마지막에 '기타'를 둔다.
+      const SCENIC_BASE = ['시점', '종점', '전체전경'];
       const SCENIC_BY_TYPE = {
-        '사면': ['소단', '산마루', '하단부', '배수시설', '보호시설(낙석방지망·울타리)', '암반 노출부'],
-        '옹벽': ['전면부', '배면(상부사면)', '기초부', '배수시설', '통로암거·수로암거', '신축이음']
+        '사면': ['상부', '하부', '측면', '진입부', '소단', '산마루', '하단부', '배수시설', '보호시설(낙석방지망·울타리)', '암반 노출부'],
+        '옹벽': ['전면부', '배면(상부사면)', '기초부', '배수시설', '통로암거·수로암거', '기타']
       };
       function scenicParts(site){
         const t = String((site && site.facilityType) || '');
         const key = /옹벽|벽/.test(t) ? '옹벽' : (/사면|비탈/.test(t) ? '사면' : '');
         const extra = key ? SCENIC_BY_TYPE[key] : [].concat(SCENIC_BY_TYPE['사면'], SCENIC_BY_TYPE['옹벽'].filter(x => !SCENIC_BY_TYPE['사면'].includes(x)));
-        return SCENIC_COMMON.concat(extra.filter(x => !SCENIC_COMMON.includes(x)));
+        return SCENIC_BASE.concat(extra.filter(x => !SCENIC_BASE.includes(x)));
       }
       function renderDamageRecords(){
         if(damageFormBuilt) scheduleRecordListRefresh();   // 값을 바꿨거나 손상을 추가·삭제한 경우: 기록목록도 갱신
