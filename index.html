@@ -3605,7 +3605,7 @@
   // 빌드 식별자 — service-worker.js 의 CACHE_NAME 과 함께 올린다. 진단로그의
   // "앱 시작" 항목에 찍혀서, 두 기기가 서로 다른 버전을 쓰고 있는지(=한쪽 PWA가
   // 옛 캐시를 물고 있는지) 바로 확인할 수 있다.
-  const PS_BUILD = 'v192';
+  const PS_BUILD = 'v193';
   try{ window.__PS_BUILD = PS_BUILD; }catch(e){}
   try{
     document.addEventListener('DOMContentLoaded', ()=>{
@@ -6684,6 +6684,56 @@
       }
     }
   }];
+
+  // ================================================================
+  // v193: 사면 보강시설물(기대기식옹벽·계단식옹벽·돌망태옹벽·격자블럭·앵커) 조사 입력 보완
+  //  - 손상마스터 새 기본 버전(num 2): 절토사면 부위에 보강시설(…) 5개와 앵커 손상명(양호 포함)을 추가한다. 기존 버전(num 0·1)은 그대로 둔다.
+  //  - 앵커 번호는 점검의견에 [앵커 1-5] 형식으로 기록한다 (데스크가 이 표시를 읽어 앵커 조사 현황을 자동 입력한다).
+  // ================================================================
+  const PS_REINFORCE_PARTS = ['보강시설(기대기식옹벽)', '보강시설(계단식옹벽)', '보강시설(돌망태옹벽)', '보강시설(격자블럭)', '보강시설(앵커)'];
+  function dmReinforceRelease(prevForms){
+    const forms = JSON.parse(JSON.stringify(prevForms || {}));
+    const wall = forms['옹벽'] || {};
+    const pick = (form, names) => { const arr = wall[form] || []; return names.map(n => arr.find(e => e && e.damageType === n)).filter(Boolean); };
+    const cloneTo = (e, comp) => Object.assign(JSON.parse(JSON.stringify(e)), { component: comp });
+    const mk = (damageType, component, repairOptions) => ({ damageType, component, cause:'', investigationItems:'', repairOptions: repairOptions || [], reinforcementOptions: [], enabled:true });
+    const WALL_NAMES = ['균열', '파손 및 손상', '박락 및 층분리', '철근노출', '백태', '누수흔적', '배수공불량', '세굴'];
+    const GABION_NAMES = ['채움재 유실', 'wire mesh의 파손', '진행성 변형', '결속철망 상태', '세굴'];
+    const ANCHOR_NAMES = [['앵커 양호', []], ['앵커 누수', ['주의관찰']], ['앵커 부식', ['주의관찰']], ['앵커 두부캡 파손', ['주의관찰']], ['앵커 두부캡 변형·부식', ['주의관찰']],
+      ['앵커 두부콘크리트 균열·파손', ['주의관찰']], ['앵커 지압판 들뜸', ['주의관찰']], ['앵커 지압판 돌출', ['주의관찰']], ['앵커 정착구 부식·파손', ['주의관찰']],
+      ['앵커 강연선 노출·부식', ['주의관찰']], ['앵커 방청유 누출', ['주의관찰']], ['앵커 수압구조물 균열·변형', ['주의관찰']], ['앵커 배면지반 세굴·유실', ['주의관찰']],
+      ['앵커 주변지반 변형·용수', ['주의관찰']], ['앵커 기타', ['주의관찰']]];
+    Object.keys(forms['절토사면'] || {}).forEach(form => {
+      const arr = forms['절토사면'][form];
+      if(!Array.isArray(arr) || arr.some(e => e && /^보강시설\(/.test(e.component || ''))) return;   // 이미 반영된 형식은 건드리지 않는다
+      // 예전 '보강시설' 부위의 앵커 항목(원인·보수방안 포함)은 새 부위 보강시설(앵커)로 옮긴다. 록볼트·소일네일링·옹벽 균열 등 나머지는 그대로 둔다.
+      const oldAnchor = arr.filter(e => e && e.component === '보강시설' && /^앵커/.test(e.damageType || ''));
+      const out = arr.filter(e => !oldAnchor.includes(e));
+      WALL_NAMES.forEach(n => pick('콘크리트 옹벽', [n]).forEach(e => { out.push(cloneTo(e, PS_REINFORCE_PARTS[0])); out.push(cloneTo(e, PS_REINFORCE_PARTS[1])); }));
+      pick('돌망태 옹벽', GABION_NAMES).forEach(e => out.push(cloneTo(e, PS_REINFORCE_PARTS[2])));
+      [['격자블럭 파손', ['주의관찰']], ['격자블럭 균열', ['주의관찰']], ['격자블럭 하부(배면) 공동', ['공동부 채움']]].forEach(([n, r]) => out.push(mk(n, PS_REINFORCE_PARTS[3], r)));
+      ANCHOR_NAMES.forEach(([n, r]) => { const old = oldAnchor.find(e => e.damageType === n); out.push(old ? cloneTo(old, PS_REINFORCE_PARTS[4]) : mk(n, PS_REINFORCE_PARTS[4], r)); });
+      forms['절토사면'][form] = out;
+    });
+    return forms;
+  }
+  DM_RELEASES.push({ num: 2, date: '2026-11-22', note: '보강시설 부위 세분(기대기식·계단식옹벽·돌망태·격자블럭·앵커) + 앵커 손상명(양호 포함)', forms: dmReinforceRelease(DM_RELEASES[1].forms) });
+  // 점검의견 안의 앵커 번호 표시: [앵커 1-5] · [앵커 계단식 2-3]
+  function psAnchorTokenParse(comment){
+    const m = /\[\s*앵커([^\]]*)\]/.exec(String(comment || ''));
+    if(!m) return { tier:'', no:'', hint:'' };
+    const body = m[1] || '';
+    const n = /(\d{1,2})\s*[-_.]\s*(\d{1,3})(?!\d)/.exec(body);
+    const h = /(기대기|계단|격자)/.exec(body);
+    return { tier: n ? String(Number(n[1])) : '', no: n ? String(Number(n[2])) : '', hint: h ? h[1] : '' };
+  }
+  function psAnchorTokenSet(comment, tier, no, hint){
+    const base = String(comment || '').replace(/\s*\[\s*앵커[^\]]*\]\s*/g, ' ').trim();
+    const t = parseInt(tier, 10), n = parseInt(no, 10);
+    if(!(t > 0) || !(n > 0)) return base;   // 번호가 비면 표시만 지운다 (다른 글은 보존)
+    const tok = '[앵커 ' + (hint ? hint + ' ' : '') + t + '-' + n + ']';
+    return base ? (tok + ' ' + base) : tok;
+  }
   const dmLatestRelease = () => DM_RELEASES.reduce((m, r) => (r.num > m.num ? r : m), DM_RELEASES[0]);
   // 시험용 손잡이(자동 시험이 이 화면 안의 값을 읽기 위한 것 — 동작에는 쓰이지 않는다)
   // 시험용 진입점(화면 동작에는 쓰이지 않는다): 손상 입력 폼을 열어 칩 동작을 자동으로 확인할 때만 쓴다
@@ -22971,6 +23021,35 @@
             rec.appendChild(measWrap);
           }
 
+          // v193: 앵커 손상이면 앵커 번호(단-번호)를 바로 입력 — 점검의견에 [앵커 1-5] 형식으로 기록되고 데스크가 읽는다
+          let anchorSyncComment = null;
+          if(/^앵커/.test(String(d.damageType || '').trim())){
+            const aw = document.createElement('div');
+            aw.className = 'damage-field';
+            const al = document.createElement('label');
+            al.textContent = '앵커 번호 (단-번호) · 옹벽 안 앵커이면 구조물 구분';
+            const ar = document.createElement('div');
+            ar.style.cssText = 'display:flex;gap:6px;align-items:center;flex-wrap:wrap;';
+            const cur = psAnchorTokenParse(d.investigatorComment);
+            const numStyle = 'width:64px;background:var(--panel-2);border:1px solid var(--line);border-radius:4px;color:var(--text);padding:6px 8px;font-size:14px;';
+            const tierIn = document.createElement('input'); tierIn.type = 'number'; tierIn.min = '1'; tierIn.inputMode = 'numeric'; tierIn.placeholder = '단'; tierIn.value = cur.tier; tierIn.style.cssText = numStyle;
+            const noIn = document.createElement('input'); noIn.type = 'number'; noIn.min = '1'; noIn.inputMode = 'numeric'; noIn.placeholder = '번호'; noIn.value = cur.no; noIn.style.cssText = numStyle;
+            const hintSel = document.createElement('select');
+            hintSel.style.cssText = 'background:var(--panel-2);border:1px solid var(--line);border-radius:4px;color:var(--text);padding:6px 8px;font-size:14px;';
+            [['', '구조물 구분 없음'], ['기대기', '기대기식옹벽 앵커'], ['계단', '계단식옹벽 앵커'], ['격자', '격자블럭 앵커']].forEach(([v, t]) => { const o = document.createElement('option'); o.value = v; o.textContent = t; if(v === cur.hint) o.selected = true; hintSel.appendChild(o); });
+            const applyAnchor = ()=>{
+              d.investigatorComment = psAnchorTokenSet(d.investigatorComment, tierIn.value, noIn.value, hintSel.value);
+              if(anchorSyncComment) anchorSyncComment();
+              saveState();
+            };
+            [tierIn, noIn, hintSel].forEach(el => el.addEventListener('change', applyAnchor));
+            const dash = document.createElement('span'); dash.textContent = '단 -'; dash.style.cssText = 'font-size:13px;color:var(--muted);';
+            const dash2 = document.createElement('span'); dash2.textContent = '번'; dash2.style.cssText = 'font-size:13px;color:var(--muted);';
+            ar.appendChild(tierIn); ar.appendChild(dash); ar.appendChild(noIn); ar.appendChild(dash2); ar.appendChild(hintSel);
+            aw.appendChild(al); aw.appendChild(ar);
+            rec.appendChild(aw);
+          }
+
           // 구분·구간·부위·손상명·손상규모만 기본 노출하고, 원인·보수방안·보강방안·
           // 점검의견은 앱 모드(현장/사무실)와 무관하게 항상 접혀 있다가 "필요시 작성"
           // 버튼(펼치기)을 눌러야 보인다. 값이 있어도 필드 자체는 지우지 않으므로
@@ -23125,6 +23204,7 @@
           cInput.value = d.investigatorComment || '';
           cInput.style.cssText = 'background:var(--panel-2);border:1px solid var(--line);border-radius:4px;color:var(--text);font-family:inherit;font-size:13px;padding:7px 9px;resize:vertical;width:100%;box-sizing:border-box;';
           cInput.addEventListener('change', ()=>{ d.investigatorComment = cInput.value; saveState(); });
+          anchorSyncComment = ()=>{ cInput.value = d.investigatorComment || ''; };
           commentWrap.appendChild(cLab); commentWrap.appendChild(wrapVoice(cInput));
           extraDetailsEl.appendChild(commentWrap);
 
