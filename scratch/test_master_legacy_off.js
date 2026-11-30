@@ -14,5 +14,5 @@ check('저장 함수(saveDamageMasterGlobal · saveDamageMasterOrg)는 끄면 �
 check('편집창에서 [이 기기에 저장] · [조직에 저장] · [전체 Excel 가져오기] 가 숨겨지고 안내가 나온다', /id="btnSaveDamageMasterGlobal"/.test(html) && /PS_LEGACY_MASTER && orgId && myRoleByOrg\[orgId\] === 'Admin'/.test(html) && /dmNoShareNote/.test(html));
 check('[🗂 버전]의 "이 기기 기본값" 고급 영역은 끄면 보이지 않는다', /if\(!PS_LEGACY_MASTER\) return;   \/\/ v197/.test(html));
 check('프로젝트 사본·[이 프로젝트에만 저장]·간단 화면(적용)은 그대로다', /window\.saveDamageMaster = /.test(html) && /dvRenderSimple\(top\);/.test(html));
-check('빌드 번호 v197 이상 · 서비스워커 캐시 이름', /const PS_BUILD = 'v19[7-9]'/.test(html) && /v19[7-9]/.test(fs.readFileSync(path.join(__dirname, '..', 'service-worker.js'), 'utf8')));
+check('빌드 번호 v197 이상 · 서비스워커 캐시 이름', /const PS_BUILD = 'v(19[7-9]|2\d\d)'/.test(html) && /v(19[7-9]|2\d\d)/.test(fs.readFileSync(path.join(__dirname, '..', 'service-worker.js'), 'utf8')));
 console.log(fail ? `\n실패 ${fail}건` : '\n모두 통과'); process.exit(fail ? 1 : 0);

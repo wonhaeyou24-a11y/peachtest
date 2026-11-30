@@ -15,5 +15,5 @@ check('읽기 전용 CSS 가 목록의 입력·단추를 막는다 (#damageMaste
 check('저장 함수(saveDamageMaster)는 끄면 안내 후 끝난다', /window\.saveDamageMaster = async function\(\) \{\s*if\(!PS_DEVICE_EDIT\)\{ alert/.test(html));
 check('규모 단추가 라이브러리를 열지 않는다', /if\(scaleBtn && PS_DEVICE_EDIT\) scaleBtn\.addEventListener/.test(html));
 check('프로젝트에 적용된 손상마스터 사본 · [🗂 버전] 적용 · 반영 요청 표시는 그대로다', /proj\.damageMaster\[type\]\[form\] = JSON\.parse\(JSON\.stringify\(source\.data\)\)/.test(html) && /dvRenderSimple\(top\);/.test(html) && /d\.masterRequest = reqChk\.checked/.test(html));
-check('빌드 번호 v199 · 서비스워커 캐시 이름', /const PS_BUILD = 'v199'/.test(html) && /v199/.test(fs.readFileSync(path.join(__dirname, '..', 'service-worker.js'), 'utf8')));
+check('빌드 번호 v199 · 서비스워커 캐시 이름', /const PS_BUILD = 'v(19[9-9]|2\d\d)'/.test(html) && /v(19[9-9]|2\d\d)/.test(fs.readFileSync(path.join(__dirname, '..', 'service-worker.js'), 'utf8')));
 console.log(fail ? `\n실패 ${fail}건` : '\n모두 통과'); process.exit(fail ? 1 : 0);

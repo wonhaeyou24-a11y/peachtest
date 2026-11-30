@@ -12,5 +12,5 @@ check('직접 입력한 부위·손상명 카드에만 "마스터에 반영 요�
 check('체크는 기본 켜짐이고 끄면 masterRequest=false 로 저장된다', /reqChk\.checked = d\.masterRequest !== false/.test(html) && /d\.masterRequest = reqChk\.checked; scheduleRecordListRefresh\(\); saveState\(\)/.test(html));
 check('기록 목록에 요청 중이면 📮 가 붙는다', /rep\.masterRequest === true\)\{ typeEl\.textContent \+= ' 📮'/.test(html));
 check('저장은 기존 saveState 만 쓰고 새 저장소·새 클라우드 호출이 없다', !/from\('ps_master_requests'\)/.test(html));
-check('빌드 번호 v198 이상 · 서비스워커 캐시 이름', /const PS_BUILD = 'v19[8-9]'/.test(html) && /v19[8-9]/.test(fs.readFileSync(path.join(__dirname, '..', 'service-worker.js'), 'utf8')));
+check('빌드 번호 v198 이상 · 서비스워커 캐시 이름', /const PS_BUILD = 'v(19[8-9]|2\d\d)'/.test(html) && /v(19[8-9]|2\d\d)/.test(fs.readFileSync(path.join(__dirname, '..', 'service-worker.js'), 'utf8')));
 console.log(fail ? `\n실패 ${fail}건` : '\n모두 통과'); process.exit(fail ? 1 : 0);

@@ -10,5 +10,5 @@ check('출처 안내 함수(dmMasterSourceInfo)가 프로젝트 → 조직 → �
 check('손상 입력 화면 배지가 출처 안내 함수를 쓴다 (예전 "프로젝트 맞춤 손상마스터"/"공식 DB" 고정 문구 없음)', /dmMasterSourceInfo\(projects\.find/.test(html) && !html.includes("프로젝트 맞춤 손상마스터</span>"));
 check('이미 기본 버전으로 시작한 프로젝트는 두 번째 시설물도 같은 버전 마스터를 받는다 (예전 프로젝트는 그대로)', /proj\.damageMasterRelease != null \? dmReleaseList\(\)\.find\(r => r\.num === proj\.damageMasterRelease\) : \(others === 0 \? dmLatestRelease\(\) : null\)/.test(html));
 check('스냅샷을 만들 때 출처를 프로젝트에 기록한다 (damageMasterSource)', /proj\.damageMasterSource\[type\]\[form\] = source\.from/.test(html));
-check('빌드 번호 v195 이상 · 서비스워커 캐시 이름', /const PS_BUILD = 'v19[5-9]'/.test(html) && /v19[5-9]/.test(fs.readFileSync(path.join(__dirname, '..', 'service-worker.js'), 'utf8')));
+check('빌드 번호 v195 이상 · 서비스워커 캐시 이름', /const PS_BUILD = 'v(19[5-9]|2\d\d)'/.test(html) && /v(19[5-9]|2\d\d)/.test(fs.readFileSync(path.join(__dirname, '..', 'service-worker.js'), 'utf8')));
 console.log(fail ? `\n실패 ${fail}건` : '\n모두 통과'); process.exit(fail ? 1 : 0);
