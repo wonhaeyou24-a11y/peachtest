@@ -3606,7 +3606,7 @@
   // 빌드 식별자 — service-worker.js 의 CACHE_NAME 과 함께 올린다. 진단로그의
   // "앱 시작" 항목에 찍혀서, 두 기기가 서로 다른 버전을 쓰고 있는지(=한쪽 PWA가
   // 옛 캐시를 물고 있는지) 바로 확인할 수 있다.
-  const PS_BUILD = 'v195';
+  const PS_BUILD = 'v196';
   try{ window.__PS_BUILD = PS_BUILD; }catch(e){}
   try{
     document.addEventListener('DOMContentLoaded', ()=>{
@@ -5680,6 +5680,7 @@
     if(!proj) return;
     if(!proj.damageMaster) proj.damageMaster = {};
     if(proj.damageMaster[type] && proj.damageMaster[type][form]) return; // 이미 있으면(과거 커스텀 포함) 유지
+    await ensureMasterReleases();   // v196: 데스크 발행본을 먼저 받아 본다 (못 받으면 앱 안 버전)
 
     let source = null; // { data, version, from:'org'|'local' }
     const orgId = proj.organizationId || null;
@@ -5699,9 +5700,9 @@
       // 이 프로젝트에 이미 시설물이 있었다면(예전에 만든 프로젝트) 진행 중인 기준이 바뀌지 않게 그대로 둔다. 새 프로젝트만 최신 버전으로 시작한다.
       // v195: 이미 어느 기본 버전으로 시작한 프로젝트는 같은 버전을 이어서 쓴다 (두 번째 시설물이 옛 기준DB로 빠지지 않게). 예전부터 있던 프로젝트(버전 기록 없음)는 그대로 둔다.
       const others = sites.filter(s => s.projectId === proj.id && s !== site && s.id !== site.id).length;
-      const rel = proj.damageMasterRelease != null ? DM_RELEASES.find(r => r.num === proj.damageMasterRelease) : (others === 0 ? dmLatestRelease() : null);
+      const rel = proj.damageMasterRelease != null ? dmReleaseList().find(r => r.num === proj.damageMasterRelease) : (others === 0 ? dmLatestRelease() : null);
       const data = rel && rel.forms && rel.forms[type] && rel.forms[type][form];
-      if(rel && data && data.length){ source = { data, version: rel.num, from: '기본 버전 v' + rel.num }; if(proj.damageMasterRelease == null) proj.damageMasterRelease = rel.num; }
+      if(rel && data && data.length){ source = { data, version: rel.num, from: (rel.cloud ? '데스크 발행본 v' : '기본 버전 v') + rel.num }; if(proj.damageMasterRelease == null) proj.damageMasterRelease = rel.num; }
     }
     if(!source) return; // 어디에도 없으면 그대로 두고 STANDARD_DB로 폴백시킨다
 
@@ -6765,7 +6766,73 @@
     const tok = '[앵커 ' + (hint ? hint + ' ' : '') + t + '-' + n + ']';
     return base ? (tok + ' ' + base) : tok;
   }
-  const dmLatestRelease = () => DM_RELEASES.reduce((m, r) => (r.num > m.num ? r : m), DM_RELEASES[0]);
+  const dmLatestRelease = () => { const all = dmReleaseList(); return all.reduce((m, r) => (r.num > m.num ? r : m), all[0]); };
+  // ================================================================
+  // v196: 데스크가 발행한 손상마스터(클라우드 ps_master_releases, 번호 v4 이상)를 받아 기기에 보관하고, 앱 안 버전(v0~v3)과 같은 목록으로 다룬다.
+  //  - 읽기만 한다. 받기에 실패해도 앱 안 버전으로 동작한다. 번호 3 이하는 앱 안 버전이 우선한다.
+  // ================================================================
+  const MASTER_REL_KEY = 'point-shot-master-releases';
+  let cloudMasterReleases = [];   // [{ num, date, note, forms, cloud:true }]
+  let masterRelLoaded = false, masterRelPulledAt = 0, masterRelNotified = {};
+  function dmValidForms(forms){
+    if(!forms || typeof forms !== 'object') return false;
+    let n = 0;
+    for(const t of Object.keys(forms)){
+      if(!forms[t] || typeof forms[t] !== 'object') return false;
+      for(const f of Object.keys(forms[t])){
+        const arr = forms[t][f];
+        if(!Array.isArray(arr)) return false;
+        for(const e of arr){ if(!e || typeof e.damageType !== 'string' || typeof e.component !== 'string') return false; n++; }
+      }
+    }
+    return n > 0;
+  }
+  async function loadMasterReleaseCache(){
+    if(masterRelLoaded) return;
+    try{ const v = await storageGet(MASTER_REL_KEY); cloudMasterReleases = Array.isArray(v) ? v.filter(r => r && r.num > 3 && dmValidForms(r.forms)) : []; }catch(e){ cloudMasterReleases = []; }
+    masterRelLoaded = true;
+  }
+  async function pullMasterReleases(){
+    await loadMasterReleaseCache();
+    if(!supabaseClient || !supabaseSession || !navigator.onLine) return { ok:false, reason:'offline' };
+    try{
+      const { data: list, error } = await supabaseClient.from('ps_master_releases').select('num, note, published_at').order('num', { ascending:false });
+      if(error) throw error;
+      const have = new Set(cloudMasterReleases.map(r => r.num));
+      let added = 0;
+      for(const row of (list || [])){
+        if(!(row.num > 3) || have.has(row.num)) continue;   // 3 이하는 앱 안 버전이 우선
+        const { data: one, error: e2 } = await supabaseClient.from('ps_master_releases').select('num, note, published_at, data').eq('num', row.num).maybeSingle();
+        if(e2 || !one || !dmValidForms(one.data)) continue;   // 내용이 이상하면 쓰지 않는다
+        cloudMasterReleases.push({ num: one.num, date: String(one.published_at || '').slice(0, 10), note: one.note || '', forms: one.data, cloud: true }); added++;
+      }
+      cloudMasterReleases.sort((a, b) => a.num - b.num);
+      if(added) await storageSet(MASTER_REL_KEY, cloudMasterReleases);
+      masterRelPulledAt = Date.now();
+      return { ok:true, added };
+    }catch(e){ console.warn('손상마스터 발행본 받기 실패(앱 안 버전으로 계속)', e); return { ok:false, reason:String(e && e.message || e) }; }
+  }
+  // 새 시설물을 만들기 전에 불러온다 — 10분 안에 받았으면 건너뛰고, 오래 걸리면 4초 뒤 앱 안 버전으로 넘어간다
+  async function ensureMasterReleases(){
+    await loadMasterReleaseCache();
+    if(Date.now() - masterRelPulledAt < 10 * 60 * 1000) return;
+    await Promise.race([pullMasterReleases(), new Promise(r => setTimeout(r, 4000))]);
+  }
+  const dmReleaseList = () => { const m = new Map(DM_RELEASES.map(r => [r.num, r])); cloudMasterReleases.forEach(r => { if(!m.has(r.num)) m.set(r.num, r); }); return Array.from(m.values()); };
+  // 받은 뒤: 진행 중 프로젝트가 쓰는 번호보다 새 발행본이 있으면 한 번 알려 준다
+  function notifyNewMasterRelease(){
+    try{
+      const proj = projects.find(p => p.id === currentProjectId); if(!proj || proj.damageMasterRelease == null) return;
+      const latest = dmLatestRelease();
+      if(latest.num > proj.damageMasterRelease && !masterRelNotified[latest.num]){
+        masterRelNotified[latest.num] = true;
+        showToastSafe('새 손상마스터 v' + latest.num + ' 이 있습니다 — 더보기 › 손상마스터 관리 › 🗂 버전 에서 이 프로젝트에 적용할 수 있습니다.');
+      }
+    }catch(e){}
+  }
+  function psMasterReleaseSync(){ pullMasterReleases().then(r => { if(r && r.ok) notifyNewMasterRelease(); }).catch(()=>{}); }
+  window.addEventListener('online', ()=> setTimeout(psMasterReleaseSync, 2000));
+  setTimeout(psMasterReleaseSync, 3000);   // 앱 시작 3초 뒤 (initPeachShotApp 은 건드리지 않는다)
   // 시험용 손잡이(자동 시험이 이 화면 안의 값을 읽기 위한 것 — 동작에는 쓰이지 않는다)
   // 시험용 진입점(화면 동작에는 쓰이지 않는다): 손상 입력 폼을 열어 칩 동작을 자동으로 확인할 때만 쓴다
   window.__formTest = { get markers(){ return markers; }, set markers(v){ markers = v; }, get sites(){ return sites; }, setSite(id){ currentSiteId = id; }, openPreview: (mid, idx) => openPreview(mid, idx), renderLogItem: m => renderLogItemMobile(m) };
@@ -26705,6 +26772,7 @@
 
   window.openDmVersions = async function(){
     await loadDmVersions();
+    try{ await Promise.race([pullMasterReleases(), new Promise(r => setTimeout(r, 4000))]); }catch(e){}   // v196: 열 때 최신 발행본을 받아 본다
     const ov = dlcOverlay('dmVersionsModal', `
       <div class="modal" style="max-width:860px; width:96%; height:92vh; display:flex; flex-direction:column; background:var(--panel);">
         <div class="modal-header" style="padding:14px 18px; border-bottom:1px solid var(--line); display:flex; justify-content:space-between; align-items:center;">
@@ -26727,7 +26795,8 @@
     if(pinned){
       const v = proj.damageMasterVersion && proj.damageMasterVersion[t] && proj.damageMasterVersion[t][f];
       const from = proj.damageMasterSource && proj.damageMasterSource[t] && proj.damageMasterSource[t][f];
-      return { kind: 'pinned', text: '손상마스터' + (v != null ? ' v' + v : '') + ' · 프로젝트에 고정', title: '이 프로젝트가 가진 손상마스터입니다' + (from ? ' (출처: ' + from + ')' : '') + '. 다른 프로젝트·기기의 변경은 이 프로젝트에 영향을 주지 않습니다.' };
+      const rn = proj && proj.damageMasterRelease != null ? proj.damageMasterRelease : null, lt = dmLatestRelease(), newer = rn != null && lt && lt.num > rn ? lt.num : null;   // v196: 새 발행본이 있으면 알려 준다
+      return { kind: 'pinned', text: '손상마스터' + (v != null ? ' v' + v : '') + ' · 프로젝트에 고정' + (newer ? ' · 새 v' + newer + ' 있음' : ''), title: '이 프로젝트가 가진 손상마스터입니다' + (from ? ' (출처: ' + from + ')' : '') + '. 다른 프로젝트·기기의 변경은 이 프로젝트에 영향을 주지 않습니다.' };
     }
     const orgId = proj && proj.organizationId;
     if(orgId && orgDamageMasterCache[orgId] && orgDamageMasterCache[orgId][t] && orgDamageMasterCache[orgId][t][f] && (orgDamageMasterCache[orgId][t][f].data || []).length)
@@ -26741,7 +26810,7 @@
     const has = proj.damageMaster && Object.values(proj.damageMaster).some(o => o && Object.keys(o).length);
     const num = proj.damageMasterRelease != null ? proj.damageMasterRelease : (has ? null : 0);
     if(num == null) return { num: null, label: '조직·기기 마스터 사용' };
-    const rel = DM_RELEASES.find(r => r.num === num);
+    const rel = dmReleaseList().find(r => r.num === num);
     let modified = false;
     if(rel && has) Object.entries(proj.damageMaster).forEach(([type, byForm]) => Object.entries(byForm || {}).forEach(([form, data]) => {
       const r = rel.forms[type] && rel.forms[type][form];
@@ -26763,7 +26832,7 @@
     const th = t => '<th style="text-align:left; padding:6px 8px; border-bottom:1px solid var(--line);">' + t + '</th>';
     tbl.innerHTML = '<thead><tr>' + th('버전') + th('변경날짜') + th('내용') + '<th style="border-bottom:1px solid var(--line);"></th></tr></thead>';
     const tb = document.createElement('tbody');
-    DM_RELEASES.slice().sort((a, b) => b.num - a.num).forEach(r => {
+    dmReleaseList().sort((a, b) => b.num - a.num).forEach(r => {
       const tr = document.createElement('tr');
       const date = r.date || r.dateText || '';
       const isLatest = r.num === latest.num;
@@ -26786,6 +26855,12 @@
             proj.damageMaster[type][form] = JSON.parse(JSON.stringify(data));
           }));
           proj.damageMasterRelease = r.num;
+          proj.damageMasterVersion = {}; proj.damageMasterSource = {};   // v196: 배지가 번호·출처를 보여 줄 수 있게 함께 기록
+          Object.entries(r.forms).forEach(([type, byForm]) => Object.keys(byForm).forEach(form => {
+            if(!proj.damageMasterVersion[type]) proj.damageMasterVersion[type] = {};
+            if(!proj.damageMasterSource[type]) proj.damageMasterSource[type] = {};
+            proj.damageMasterVersion[type][form] = r.num; proj.damageMasterSource[type][form] = (r.cloud ? '데스크 발행본 v' : '기본 버전 v') + r.num + ' 적용';
+          }));
           dmLibInvalidate();
           await saveState();
           logActivity('손상마스터 버전 적용(프로젝트)', (proj.name || '프로젝트') + ' — v' + r.num);
