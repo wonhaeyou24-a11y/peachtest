@@ -2580,6 +2580,8 @@
   .side-head .icon-btn{ order:5; white-space:nowrap; padding:4px 10px !important; font-size:12px !important; border-radius:999px; line-height:1.3; }
 }
 </style>
+<style>#damageMasterModal.dm-ro #dmPartsList input, #damageMasterModal.dm-ro #dmPartsList select, #damageMasterModal.dm-ro #dmPartsList textarea, #damageMasterModal.dm-ro #dmDamageList input, #damageMasterModal.dm-ro #dmDamageList select, #damageMasterModal.dm-ro #dmDamageList textarea{pointer-events:none;}
+#damageMasterModal.dm-ro #dmPartsList button, #damageMasterModal.dm-ro #dmDamageList button{display:none !important;}</style>
 </head>
 
 <body>
@@ -3264,7 +3266,7 @@
         <div id="dmPartsTab">
           <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
             <h3 style="margin:0; font-size:16px;">부위 목록</h3>
-            <button class="primary" onclick="addDmPart()">+ 부위 추가</button>
+            <button class="primary" id="btnAddDmPart" onclick="addDmPart()">+ 부위 추가</button>
           </div>
           <div class="std-ref-note" style="margin-bottom:12px;">부위는 시설물 종류+형식이 결정합니다. 여기서 관리한 부위 목록이 현장조사 손상추가 화면의 "부위" 1단계 선택지로 그대로 쓰입니다. 비활성화해도 과거 조사자료는 그대로 유지됩니다.</div>
           <div id="dmPartsList" style="display:flex; flex-direction:column; gap:10px;"></div>
@@ -3282,7 +3284,7 @@
     <div class="modal-footer" style="padding:15px 20px; border-top:1px solid var(--line); text-align:right; background:rgba(0,0,0,0.2);">
       <span id="dmUnsavedWarning" style="color: var(--amber-text); margin-right:15px; display:none; font-size:13px;">⚠️ 저장하지 않은 변경사항이 있습니다.</span>
       <button class="ghost" onclick="closeDamageMaster()">닫기</button>
-      <button class="ghost" onclick="saveDamageMaster()" title="지금 이 프로젝트에서만 이 설정을 사용합니다. 다른 프로젝트나 앞으로 만들 프로젝트에는 영향이 없습니다.">이 프로젝트에만 저장</button>
+      <button class="ghost" id="btnSaveDamageMasterProject" onclick="saveDamageMaster()" title="지금 이 프로젝트에서만 이 설정을 사용합니다. 다른 프로젝트나 앞으로 만들 프로젝트에는 영향이 없습니다.">이 프로젝트에만 저장</button>
       <button class="ghost" id="btnSaveDamageMasterOrg" onclick="saveDamageMasterOrg()" style="display:none;" title="같은 조직(팀) 소속이면 팀원 모두가 다음 조사부터 이 내용을 받습니다. 조직 관리자만 가능합니다.">🏢 조직(팀) 전체에 저장</button>
       <button class="primary" id="btnSaveDamageMasterGlobal" onclick="saveDamageMasterGlobal()" title="이 기기에서만 여러 프로젝트가 공유하는 손상마스터에 저장합니다. 다른 사람의 기기나 다른 팀원에게는 전달되지 않습니다.">이 기기에 저장 (재사용)</button>
     </div>
@@ -3409,9 +3411,11 @@
       <input type="file" id="referenceFileInput" accept=".pdf,image/*" style="display:none;">
       <div id="referenceListBody"></div>
 
+      <div id="otherCandidatesSection">
       <h3 style="margin:20px 0 6px; font-size:14px;">"기타" 손상명 검토 대기</h3>
       <div class="hint">현장에서 손상유형을 "기타"로 직접 입력한 값입니다. 승인하면 그때부터 정식 선택지에 추가됩니다.</div>
       <div id="otherCandidatesBody"></div>
+      </div>
     </div>
   </div>
 </div>
@@ -3606,7 +3610,7 @@
   // 빌드 식별자 — service-worker.js 의 CACHE_NAME 과 함께 올린다. 진단로그의
   // "앱 시작" 항목에 찍혀서, 두 기기가 서로 다른 버전을 쓰고 있는지(=한쪽 PWA가
   // 옛 캐시를 물고 있는지) 바로 확인할 수 있다.
-  const PS_BUILD = 'v198';
+  const PS_BUILD = 'v199';
   try{ window.__PS_BUILD = PS_BUILD; }catch(e){}
   try{
     document.addEventListener('DOMContentLoaded', ()=>{
@@ -5509,6 +5513,8 @@
   // ================================================================
   // v197: 조직 공유 · 이 기기 공용 손상마스터는 쓰지 않는다 (목록의 정본은 데스크 발행본). 저장소의 예전 자료는 지우지 않는다 — true 로 하면 예전처럼 읽는다.
   const PS_LEGACY_MASTER = false;
+  // v199: 웹앱에서 손상마스터를 직접 고치거나 기기별로 따로 저장하지 않는다 (정본은 데스크 발행본, 없는 항목은 반영 요청). 저장소의 예전 자료는 지우지 않는다 — true 로 하면 예전처럼 쓴다.
+  const PS_DEVICE_EDIT = false;
   let globalDamageMaster = {};
   let globalDamageMasterVersion = {}; // globalDamageMasterVersion[type][form] = 1,2,3...
   const GLOBAL_DAMAGE_MASTER_KEY = 'point-shot-global-damage-master';
@@ -5539,10 +5545,12 @@
   let dmLibCache = null;
   function dmLibInvalidate(){ dmLibCache = null; }
   async function loadDamageLibrary(){
+    if(!PS_DEVICE_EDIT){ damageLibrary = {}; dmLibInvalidate(); return; }   // v199: 기기별 규모 세팅은 쓰지 않는다 (저장소의 자료는 그대로)
     try{ damageLibrary = (await storageGet(DAMAGE_LIBRARY_KEY)) || {}; }catch(e){ damageLibrary = {}; }
     dmLibInvalidate();
   }
   async function saveDamageLibrary(){
+    if(!PS_DEVICE_EDIT){ dmLibInvalidate(); return; }   // v199: 저장소의 예전 라이브러리를 빈 값으로 덮어쓰지 않는다
     await storageSet(DAMAGE_LIBRARY_KEY, damageLibrary);
     dmLibInvalidate();
   }
@@ -10504,6 +10512,7 @@
   const OTHER_CANDIDATES_KEY = 'point-shot-other-candidates';
 
   async function loadOtherCandidates(){
+    if(!PS_DEVICE_EDIT){ customDamageTypes = []; otherEntryCandidates = []; return; }   // v199: 기기별 승인 목록은 쓰지 않는다 (직접 입력은 데스크로 반영 요청)
     try{
       const data = await storageGet(OTHER_CANDIDATES_KEY);
       customDamageTypes = (data && data.customDamageTypes) || [];
@@ -10512,6 +10521,7 @@
   }
 
   async function saveOtherCandidates(){
+    if(!PS_DEVICE_EDIT) return;   // v199
     await storageSet(OTHER_CANDIDATES_KEY, { customDamageTypes, candidates: otherEntryCandidates });
   }
 
@@ -25761,9 +25771,14 @@
     if(!PS_LEGACY_MASTER){   // v197: 공유 저장 단추를 숨기고 안내를 보여 준다
       const gb = document.getElementById('btnSaveDamageMasterGlobal'); if(gb) gb.style.display = 'none';
       const ib = document.getElementById('btnDmAllImport'); if(ib) ib.style.display = 'none';
+      if(!PS_DEVICE_EDIT){   // v199: 편집창은 보기 전용
+        const mod = document.getElementById('damageMasterModal'); if(mod) mod.classList.add('dm-ro');
+        ['btnDmExcelImport', 'btnOpenDamageLibrary', 'btnAddDmPart', 'btnAddDamageType', 'btnSaveDamageMasterProject'].forEach(id => { const e = document.getElementById(id); if(e) e.style.display = 'none'; });
+        const sec = document.getElementById('otherCandidatesSection'); if(sec) sec.style.display = 'none';
+      }
       if(!document.getElementById('dmNoShareNote')){
         const n = document.createElement('div'); n.id = 'dmNoShareNote'; n.className = 'std-ref-note'; n.style.cssText = 'margin-bottom:12px;';
-        n.textContent = '손상마스터는 데스크에서 발행하고, 새 버전은 [🗂 버전]에서 이 프로젝트에 적용합니다. 이 화면에서는 이 프로젝트에만 고쳐 저장할 수 있습니다 (이 기기·조직 공유 저장은 없어졌습니다).';
+        n.textContent = '이 화면은 보기 전용입니다. 손상마스터는 데스크에서 발행하고, 새 버전은 [🗂 버전]에서 이 프로젝트에 적용합니다. 목록에 없는 부위·손상명은 손상 입력에서 직접 입력하면 데스크로 반영 요청됩니다.';
         const an = document.getElementById('dmSourceNote'); if(an && an.parentNode) an.parentNode.insertBefore(n, an);
       }
     }
@@ -25824,6 +25839,7 @@
       dmCurrentData = JSON.parse(JSON.stringify(proj.damageMaster[type][form]));
       const v = proj.damageMasterVersion && proj.damageMasterVersion[type] && proj.damageMasterVersion[type][form];
       sourceNote.textContent = '📌 이 프로젝트 전용 설정을 불러왔습니다' + (v ? ' (버전 ' + v + '에서 스냅샷)' : '') + '. "전체 손상마스터로 저장"을 눌러도 다른 프로젝트는 바뀌지 않습니다.';
+      if(!PS_DEVICE_EDIT) sourceNote.textContent = '📌 이 프로젝트가 가진 손상마스터입니다' + (v ? ' (버전 ' + v + ')' : '') + '. 보기 전용 — 새 버전은 [🗂 버전]에서 적용합니다.';   // v199
       sourceNote.style.display = 'block';
     } else if (orgEntry && orgEntry.data && orgEntry.data.length) {
       dmCurrentData = JSON.parse(JSON.stringify(orgEntry.data));
@@ -26054,7 +26070,7 @@
       </div>
     `;
     const scaleBtn = card.querySelector('.dm-scale-btn');
-    if(scaleBtn) scaleBtn.addEventListener('click', ()=> openDamageLibrary(item.damageType));
+    if(scaleBtn && PS_DEVICE_EDIT) scaleBtn.addEventListener('click', ()=> openDamageLibrary(item.damageType));   // v199: 규모 세팅은 데스크에서 발행
     // v123: 사용 여부 체크 대신 삭제 — 형식별로 라이브러리에서 가져온 손상명이므로, 안 쓰는 손상명은 빼는 것이 맞다.
     const delBtn = card.querySelector('.dm-del-btn');
     if(delBtn) delBtn.addEventListener('click', async ()=>{
@@ -27031,6 +27047,7 @@
   }
 
   window.saveDamageMaster = async function() {
+    if(!PS_DEVICE_EDIT){ alert('손상마스터는 데스크에서 발행합니다.\n이 화면은 보기 전용입니다. 목록에 없는 항목은 손상 입력에서 직접 입력하면 데스크로 반영 요청됩니다.'); return; }   // v199
     const type = dmTypeSel.value;
     const form = dmFormSel.value;
     if (!type || !form) return;
