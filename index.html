@@ -3606,7 +3606,7 @@
   // 빌드 식별자 — service-worker.js 의 CACHE_NAME 과 함께 올린다. 진단로그의
   // "앱 시작" 항목에 찍혀서, 두 기기가 서로 다른 버전을 쓰고 있는지(=한쪽 PWA가
   // 옛 캐시를 물고 있는지) 바로 확인할 수 있다.
-  const PS_BUILD = 'v197';
+  const PS_BUILD = 'v198';
   try{ window.__PS_BUILD = PS_BUILD; }catch(e){}
   try{
     document.addEventListener('DOMContentLoaded', ()=>{
@@ -21129,6 +21129,7 @@
     typeEl.textContent = (rep && rep.damageType === '기타')
       ? ((rep.damageDetail && String(rep.damageDetail).trim()) || '직접입력')
       : ((rep && rep.damageType) || (_pe ? ('전차 ' + (_pe.damageName || '손상') + ' · 확인 전') : (photos.length ? '손상 미입력' : '미촬영')));
+    if(rep && rep.masterRequest === true){ typeEl.textContent += ' 📮'; typeEl.title = '데스크 손상마스터에 반영 요청 중'; }   // v198
     if(_pe) compEl.textContent = _pe.component || _pe.part || '부위 미입력';
 
     const timeEl = document.createElement('span');
@@ -22938,7 +22939,7 @@
             partOtherChip.textContent = '＋ 직접입력';
             partOtherChip.addEventListener('click', ()=>{
               const custom = prompt('부위를 직접 입력하세요');
-              if(custom && custom.trim()) selectPart(custom.trim());
+              if(custom && custom.trim()){ if(d.masterRequest === undefined) d.masterRequest = true; selectPart(custom.trim()); }   // v198: 직접 입력한 부위는 마스터 반영 요청으로 전달
             });
             partRow.appendChild(partOtherChip);
             partWrap.appendChild(partRow);
@@ -23028,9 +23029,30 @@
             const lab = document.createElement('label'); lab.textContent = '손상명 직접입력';
             const inp = document.createElement('input'); inp.type = 'text'; inp.value = d.damageDetail || '';
             inp.placeholder = '손상명을 직접 입력하세요';
-            inp.addEventListener('change', ()=>{ d.damageDetail = inp.value; recordOtherCandidate(inp.value); scheduleRecordListRefresh(); saveState(); });
+            inp.addEventListener('change', ()=>{ d.damageDetail = inp.value; if(String(inp.value).trim() && d.masterRequest === undefined){ d.masterRequest = true; renderDamageRecords(); } recordOtherCandidate(inp.value); scheduleRecordListRefresh(); saveState(); });   // v198: 직접 입력한 손상명은 마스터 반영 요청으로 전달
             otherWrap.appendChild(lab); otherWrap.appendChild(inp);
             rec.appendChild(otherWrap);
+          }
+
+          // v198: 마스터에 없어서 직접 입력한 부위·손상명은 데스크 관리센터의 요청함으로 전달된다 (기록에 표시 한 칸 — 새 표 없음)
+          {
+            const directPart = !!(usingStandard && d.component && d.damageOrigin !== 'SCENIC' && !partOptions.includes(d.component));
+            const directName = d.damageOrigin !== 'SCENIC' && ((d.damageType === '기타' && String(d.damageDetail || '').trim()) || (usingStandard && d.damageType && d.damageType !== '기타' && !stdList.some(x => x.damageType === d.damageType)));
+            if(directPart || directName){
+              const reqWrap = document.createElement('div');
+              reqWrap.className = 'damage-field';
+              const reqLab = document.createElement('label');
+              reqLab.style.cssText = 'display:flex; align-items:center; gap:8px; font-size:13px; cursor:pointer;';
+              const reqChk = document.createElement('input'); reqChk.type = 'checkbox'; reqChk.checked = d.masterRequest !== false;
+              reqChk.addEventListener('change', ()=>{ d.masterRequest = reqChk.checked; scheduleRecordListRefresh(); saveState(); });
+              reqLab.appendChild(reqChk);
+              reqLab.appendChild(document.createTextNode('📮 마스터에 반영 요청 (직접 입력한 ' + (directPart && directName ? '부위·손상명' : directPart ? '부위' : '손상명') + '을 데스크에 전달)'));
+              reqWrap.appendChild(reqLab);
+              const reqNote = document.createElement('div'); reqNote.className = 'std-ref-note';
+              reqNote.textContent = '데스크 관리센터 요청함에 모여 검토 후 손상마스터에 추가되면 다음 발행본부터 선택지로 나옵니다. 규모 칸에 입력한 항목·단위도 함께 전달됩니다.';
+              reqWrap.appendChild(reqNote);
+              rec.appendChild(reqWrap);
+            }
           }
 
           // ---- 규모 (손상명 선택 직후, 명령문 순서: 부위→손상명→규모→원인…) ----
