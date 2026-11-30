@@ -9,7 +9,7 @@ const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
 let fail = 0;
 const check = (n, ok, d) => { console.log(`[${ok ? 'PASS' : 'FAIL'}] ${n}${d ? ' - ' + d : ''}`); if (!ok) fail++; };
 
-check('PS_BUILD v114 이상', /const PS_BUILD = 'v(11[4-9]|1[2-9]\d)'/.test(html));
+check('PS_BUILD v114 이상', /const PS_BUILD = 'v(11[4-9]|1[2-9]\d|[2-9]\d\d)'/.test(html));
 check('목록 갱신 도우미(짧게 모아서 한 번만 그림)', /let recordListRefreshTimer = null;\s*function scheduleRecordListRefresh\(\)\{\s*clearTimeout\(recordListRefreshTimer\);\s*recordListRefreshTimer = setTimeout\(\(\)=>\{ try\{ renderLog\(\); \}catch\(e\)\{\} \}, 120\);/.test(html));
 check('손상 입력 화면을 다시 그릴 때(구분·부위·손상명 변경, 손상 추가·삭제) 목록 갱신', /function renderDamageRecords\(\)\{\s*if\(damageFormBuilt\) scheduleRecordListRefresh\(\);/.test(html));
 check('처음 만들 때는 갱신하지 않음 (damageFormBuilt 표시)', /let damageFormBuilt = false;[\s\S]*?renderDamageRecords\(\);\s*damageFormBuilt = true;/.test(html));

@@ -25,7 +25,7 @@ const fn = h => { const i = html.indexOf(h); if (i < 0) throw new Error('없음:
 const constLine = n => { const i = html.indexOf('const ' + n + ' = '); if (i < 0) throw new Error('없음: ' + n); return html.slice(i, html.indexOf('\n', i)); };
 
 // ---------------------------------------------------------------- 정적 확인
-check('PS_BUILD v126 이상', /const PS_BUILD = 'v(12[6-9]|1[3-9]\d)'/.test(html));
+check('PS_BUILD v126 이상', /const PS_BUILD = 'v(12[6-9]|1[3-9]\d|[2-9]\d\d)'/.test(html));
 check('confirm 호출이 모두 psConfirm(답을 기다리는 꾸밈 확인창)으로 바뀜 — 남은 기본 confirm 호출 0곳', (html.match(/(^|[^\w$.])confirm\(/gm) || []).length === 0);
 {
   const all = (html.match(/psConfirm\(/g) || []).length, aw = (html.match(/await psConfirm\(/g) || []).length;

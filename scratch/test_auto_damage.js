@@ -7,7 +7,7 @@ const path = require('path');
 const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
 let fail = 0;
 const check = (n, ok, d) => { console.log(`[${ok ? 'PASS' : 'FAIL'}] ${n}${d ? ' - ' + d : ''}`); if (!ok) fail++; };
-check('PS_BUILD v118 이상', /const PS_BUILD = 'v(11[8-9]|1[2-9]\d)'/.test(html));
+check('PS_BUILD v118 이상', /const PS_BUILD = 'v(11[8-9]|1[2-9]\d|[2-9]\d\d)'/.test(html));
 check('촬영 직후 사진 표시용 집합(freshPhotoIds)이 메모리에만 있음 (저장 데이터에 들어가지 않음)', html.includes('const freshPhotoIds = new Set();') && !/photoObj\.fresh|p\.fresh/.test(html));
 check('addPhoto 는 autoDamage 옵션일 때만 표시함 (사진첩 가져오기 등 다른 경로는 영향 없음)', html.includes('if(opts && opts.autoDamage) freshPhotoIds.add(photoId);'));
 check('실시간 카메라 촬영·카메라앱/사진 선택 촬영 두 경로 모두 autoDamage 로 호출', html.includes('await addPhoto(activeMarkerId, dataUrl, deviceExif, { autoDamage: true });') && html.includes('await addPhoto(activeMarkerId, dataUrl, exif, { autoDamage: true });'));

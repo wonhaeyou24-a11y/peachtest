@@ -26,7 +26,7 @@ function extract(src, header) {
 }
 
 // ---------------------------------------------------------------- 정적 확인
-check('PS_BUILD v116 이상', /const PS_BUILD = 'v(11[6-9]|1[2-9]\d)'/.test(html));
+check('PS_BUILD v116 이상', /const PS_BUILD = 'v(11[6-9]|1[2-9]\d|[2-9]\d\d)'/.test(html));
 const fnSrc = extract(html, 'async function uploadPendingPhotosForProject(');
 check('올릴 사진이 있는 지점만 불러옴 (pendingMarkers)', fnSrc.includes('const pendingMarkers = (s.markers || []).filter(m => (m.photos || []).some(ph => !ph.cloudRef));') && fnSrc.includes('if(!pendingMarkers.length) continue;'));
 check('올릴 것이 없는 시설물에서는 hydratePhotoBlobs 를 부르지 않음 (continue 가 그 앞)', fnSrc.indexOf('if(!pendingMarkers.length) continue;') < fnSrc.indexOf('await hydratePhotoBlobs(pendingMarkers);'));

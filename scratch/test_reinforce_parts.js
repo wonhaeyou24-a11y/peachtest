@@ -47,5 +47,5 @@ check('잘못된 값(0 · 음수 · 글자)은 번호로 치지 않는다', S('�
 // 코드 연결 확인
 check('손상기록 카드에 앵커 번호 입력이 있고 점검의견 입력과 동기화된다', html.includes("al.textContent = '앵커 번호 (단-번호)") && html.includes('anchorSyncComment = ()=>{ cInput.value') && html.includes('psAnchorTokenSet(d.investigatorComment'));
 check('앵커 번호 입력은 손상명이 앵커로 시작할 때만 나온다', html.includes("if(/^앵커/.test(String(d.damageType || '').trim())){"));
-check('빌드 번호 v193 이상 · 서비스워커 캐시 이름도 같이 올렸다', /const PS_BUILD = 'v19[3-9]'/.test(html) && /point-shot-v19[3-9]/.test(fs.readFileSync(path.join(__dirname, '..', 'service-worker.js'), 'utf8')));
+check('빌드 번호 v193 이상 · 서비스워커 캐시 이름도 같이 올렸다', /const PS_BUILD = 'v(19[3-9]|2\d\d)'/.test(html) && /point-shot-v(19[3-9]|2\d\d)/.test(fs.readFileSync(path.join(__dirname, '..', 'service-worker.js'), 'utf8')));
 console.log(fail ? `\n실패 ${fail}건` : '\n모두 통과'); process.exit(fail ? 1 : 0);

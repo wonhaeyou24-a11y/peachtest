@@ -9,7 +9,7 @@ const sw = fs.readFileSync(path.join(__dirname, '..', 'service-worker.js'), 'utf
 let fail = 0;
 const check = (n, ok, d) => { console.log(`[${ok ? 'PASS' : 'FAIL'}] ${n}${d ? ' - ' + d : ''}`); if (!ok) fail++; };
 
-check('PS_BUILD v130 이상 + 서비스워커 캐시 이름 갱신', /const PS_BUILD = 'v(130|1[4-9]\d)'/.test(html) && /point-shot-v(130|1[4-9]\d)/.test(sw));
+check('PS_BUILD v130 이상 + 서비스워커 캐시 이름 갱신', /const PS_BUILD = 'v(130|1[4-9]\d|[2-9]\d\d)'/.test(html) && /point-shot-v(130|1[4-9]\d|[2-9]\d\d)/.test(sw));
 
 // 대상 기기
 const fn = html.slice(html.indexOf('function useDirectCameraFlow()'), html.indexOf('let directCapture = null;'));

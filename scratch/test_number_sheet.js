@@ -7,7 +7,7 @@ const path = require('path');
 const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
 let fail = 0;
 const check = (n, ok, d) => { console.log(`[${ok ? 'PASS' : 'FAIL'}] ${n}${d ? ' - ' + d : ''}`); if (!ok) fail++; };
-check('PS_BUILD v119 이상', /const PS_BUILD = 'v(119|1[2-9]\d)'/.test(html));
+check('PS_BUILD v119 이상', /const PS_BUILD = 'v(119|1[2-9]\d|[2-9]\d\d)'/.test(html));
 check('입력판은 터치 기기(pointer: coarse)에서만 기본으로 켜지고, 저장값(ps_numsheet)으로 켜고 끌 수 있음', html.includes("window.matchMedia('(pointer: coarse)')") && html.includes("localStorage.getItem('ps_numsheet')"));
 check('값 칸은 기존 입력칸(valInput)을 그대로 쓰고, 입력판 결과를 change 이벤트로 넣어 기존 저장 경로(commitMeasurement)를 탄다', html.includes("valInput.dispatchEvent(new Event('change', { bubbles: true }))") && html.includes("valInput.addEventListener('change', commitMeasurement);"));
 check('데이터 구조(measurementItems 항목·값·단위)와 규모 문자열 생성(syncMeasurementText)은 변경 없음', html.includes("d.measurement = items.length ? items.map(mi => mi.label + ' ' + mi.value + mi.unit).join(', ') : '';"));

@@ -26,7 +26,7 @@ function extract(src, header) {
 }
 
 // ---------------------------------------------------------------- 정적 확인
-check('PS_BUILD v117 이상', /const PS_BUILD = 'v(11[7-9]|1[2-9]\d)'/.test(html));
+check('PS_BUILD v117 이상', /const PS_BUILD = 'v(11[7-9]|1[2-9]\d|[2-9]\d\d)'/.test(html));
 const loadSiteSrc = extract(html, 'async function loadSite(');
 check('시설물을 열 때(loadSite) 사진 전체를 메모리에 올리지 않음', !/await hydratePhotoBlobs\(markers\)/.test(loadSiteSrc));
 check('기록목록 썸네일(카드·표)은 저장소에서 읽어 연결 (lazyThumb)', (html.match(/lazyThumb\(/g) || []).length >= 3);

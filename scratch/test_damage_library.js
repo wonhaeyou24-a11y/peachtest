@@ -28,7 +28,7 @@ function extractFn(header) { const i = html.indexOf(header); if (i < 0) throw ne
 function extractConst(header) { const i = html.indexOf(header); if (i < 0) throw new Error('없음: ' + header); const j = html.indexOf(header.endsWith('[') ? '[' : '{', i + header.length - 1); const end = skip(html, j); return html.slice(i, end) + ';'; }
 
 // ---------------------------------------------------------------- 정적 확인
-check('PS_BUILD v120 이상', /const PS_BUILD = 'v(12[0-9]|1[3-9]\d)'/.test(html));
+check('PS_BUILD v120 이상', /const PS_BUILD = 'v(12[0-9]|1[3-9]\d|[2-9]\d\d)'/.test(html));
 check('여러 형식에 한 번에 담기: 다른 형식 후보·보관(dmPendingForms)·저장 3종에서 함께 저장', ['const dmPendingForms = new Map()', "dmFlushPendingForms('project')", "dmFlushPendingForms('global')", "dmFlushPendingForms('org', orgId)", 'dmLoadFormData(type, form)'].every(k => html.includes(k)));
 check('읽는 지점 하나: getMeasurementFields 가 라이브러리를 먼저 봄', html.includes('const lib = dmLibraryEffective().get(damageType); if(lib && lib.fields.length) return lib.fields;'));
 check('라이브러리 저장소는 이 기기 저장소 키(point-shot-damage-library) + 시작 시 불러옴', html.includes("const DAMAGE_LIBRARY_KEY = 'point-shot-damage-library';") && (html.match(/loadDamageLibrary\(\)/g) || []).length >= 3);

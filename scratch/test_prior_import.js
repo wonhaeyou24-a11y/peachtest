@@ -30,8 +30,8 @@ function extractFn(header) { const i = html.indexOf(header); if (i < 0) throw ne
 function extractConst(header) { const i = html.indexOf(header); if (i < 0) throw new Error('없음: ' + header); const j = html.indexOf('[', i + header.length - 1); return html.slice(i, skip(html, j)) + ';'; }
 
 // ---------------------------------------------------------------- 정적 확인
-check('PS_BUILD v174 이상', /const PS_BUILD = 'v(17[4-9]|1[89]\d)'/.test(html));
-check('서비스워커 캐시 이름도 v174 이상', /point-shot-v(17[4-9]|1[89]\d)/.test(sw));
+check('PS_BUILD v174 이상', /const PS_BUILD = 'v(17[4-9]|1[89]\d|[2-9]\d\d)'/.test(html));
+check('서비스워커 캐시 이름도 v174 이상', /point-shot-v(17[4-9]|1[89]\d|[2-9]\d\d)/.test(sw));
 ['btnPriorImport', 'npPriorImport', 'priorImportInput', 'priorSummaryBox'].forEach(id =>
   check('화면 요소 ' + id + ' 있음', html.includes('id="' + id + '"')));
 check('기존 Excel 가져오기(EXCEL_COLUMNS)는 그대로', html.includes("{ key:'section', label:'구간' }") && html.includes('btnImportExcel'));
@@ -154,7 +154,7 @@ const lp2 = api.priorParseOrganized(Object.assign({}, ledgerSample, { ledger: un
 check('ledger 가 없으면 compare(전차 값)로 보충하고 출처를 전차보고서로 표시', lp2.specs.length === '600' && lp2.specSource.length === '전차보고서');
 
 // ---------------------------------------------------------------- v175: 사진 ZIP 짝 맞추기 · 체크리스트 정렬 · 조사 시작 시 자동 연결
-check('PS_BUILD v175 이상', /const PS_BUILD = 'v(17[5-9]|1[89]\d)'/.test(html));
+check('PS_BUILD v175 이상', /const PS_BUILD = 'v(17[5-9]|1[89]\d|[2-9]\d\d)'/.test(html));
 ['btnPriorSurvey', 'btnPriorSurveyMenu', 'priorSurveyModal', 'priorPhotoViewer', 'priorLinkBanner'].forEach(id => check('화면 요소 ' + id + ' 있음', html.includes('id="' + id + '"')));
 check('손상기록 추가(+손상 추가) 버튼이 전차손상 자동 연결을 호출', html.includes('priorApplyPendingLink(p.damages[p.damages.length - 1])'));
 check('손상기록의 "기존 vs 현재 비교" 카드에 전차 사진 줄 표시', html.includes('priorBuildPhotoStrip(linkedExisting, 64)'));
