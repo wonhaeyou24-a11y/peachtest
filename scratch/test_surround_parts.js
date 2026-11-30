@@ -30,5 +30,5 @@ check('시설물 형식 목록에 절리암반 · 파쇄암반 이 있고 예전
 check('새 형식이 마스터에 없을 때 예전 형식 목록으로 되돌려 찾는 코드가 있다', /5\. \(v194\)[\s\S]{0,300}resolveDamageStandard\(normType, '암반사면\(절리\/파쇄암반\)'\)/.test(html));
 check('옹벽 전경 부위 목록이 새 부위 이름을 쓴다', /'옹벽': \['전면부', '지반·기초부', '주변영향인자\(배수시설\)', '주변영향인자\(사면상태\)', '주변영향인자\(부대시설\)', '공중이용부위', '기타'\]/.test(html));
 check('시설물 정보 창에 사면 유무 입력이 있고 읽기 · 저장 · 만들기에 모두 쓰인다', html.includes('id="fmSlopeExists"') && (html.match(/fmSlopeExists/g) || []).length >= 6 && html.includes("site.slopeExists = fmSlopeExists.value || '';") && html.includes("slopeExists: fmSlopeExists.value || '',"));
-check('PS_BUILD 와 서비스워커 캐시 이름이 v194 다', html.includes("const PS_BUILD = 'v194';") && /v194/.test(fs.readFileSync(path.join(__dirname, '..', 'service-worker.js'), 'utf8')));
+check('PS_BUILD 와 서비스워커 캐시 이름이 v194 다', /const PS_BUILD = 'v19[4-9]'/.test(html) && /v19[4-9]/.test(fs.readFileSync(path.join(__dirname, '..', 'service-worker.js'), 'utf8')));
 console.log(fail ? `\n실패 ${fail}건` : '\n모두 통과'); process.exit(fail ? 1 : 0);

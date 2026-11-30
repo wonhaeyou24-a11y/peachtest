@@ -3606,7 +3606,7 @@
   // 빌드 식별자 — service-worker.js 의 CACHE_NAME 과 함께 올린다. 진단로그의
   // "앱 시작" 항목에 찍혀서, 두 기기가 서로 다른 버전을 쓰고 있는지(=한쪽 PWA가
   // 옛 캐시를 물고 있는지) 바로 확인할 수 있다.
-  const PS_BUILD = 'v194';
+  const PS_BUILD = 'v195';
   try{ window.__PS_BUILD = PS_BUILD; }catch(e){}
   try{
     document.addEventListener('DOMContentLoaded', ()=>{
@@ -5697,10 +5697,11 @@
     }
     if(!source){
       // 이 프로젝트에 이미 시설물이 있었다면(예전에 만든 프로젝트) 진행 중인 기준이 바뀌지 않게 그대로 둔다. 새 프로젝트만 최신 버전으로 시작한다.
+      // v195: 이미 어느 기본 버전으로 시작한 프로젝트는 같은 버전을 이어서 쓴다 (두 번째 시설물이 옛 기준DB로 빠지지 않게). 예전부터 있던 프로젝트(버전 기록 없음)는 그대로 둔다.
       const others = sites.filter(s => s.projectId === proj.id && s !== site && s.id !== site.id).length;
-      const rel = dmLatestRelease();
-      const data = rel.forms && rel.forms[type] && rel.forms[type][form];
-      if(others === 0 && proj.damageMasterRelease == null && data && data.length){ source = { data, version: rel.num, from: '최신 기본 버전 v' + rel.num }; proj.damageMasterRelease = rel.num; }
+      const rel = proj.damageMasterRelease != null ? DM_RELEASES.find(r => r.num === proj.damageMasterRelease) : (others === 0 ? dmLatestRelease() : null);
+      const data = rel && rel.forms && rel.forms[type] && rel.forms[type][form];
+      if(rel && data && data.length){ source = { data, version: rel.num, from: '기본 버전 v' + rel.num }; if(proj.damageMasterRelease == null) proj.damageMasterRelease = rel.num; }
     }
     if(!source) return; // 어디에도 없으면 그대로 두고 STANDARD_DB로 폴백시킨다
 
@@ -5709,6 +5710,9 @@
     if(!proj.damageMasterVersion) proj.damageMasterVersion = {};
     if(!proj.damageMasterVersion[type]) proj.damageMasterVersion[type] = {};
     proj.damageMasterVersion[type][form] = source.version;
+    if(!proj.damageMasterSource) proj.damageMasterSource = {};   // v195: 이 목록이 어디서 왔는지(배지 표시용)
+    if(!proj.damageMasterSource[type]) proj.damageMasterSource[type] = {};
+    proj.damageMasterSource[type][form] = source.from;
     if(typeof logActivity === 'function'){
       logActivity('손상마스터 스냅샷 적용', (proj.name||'프로젝트') + ' — ' + type + '/' + form + ' (' + source.from + ' 버전 ' + source.version + ')');
     }
@@ -22547,7 +22551,7 @@
         const noFacilitySet = !site || !site.facilityType || !site.facilityForm;
         damageListLabel.innerHTML = '손상기록 (' + p.damages.length + '개) ' +
           (usingStandard
-            ? (isCustomMaster ? '<span class="official-tag" style="background:var(--amber); color:#1a1206;">프로젝트 맞춤 손상마스터</span>' : '<span class="official-tag">공식 DB · ' + escapeHtml(standardDbVersion) + '</span>')
+            ? (() => { const si = dmMasterSourceInfo(projects.find(p => p.id === currentProjectId), site && site.facilityType, site && site.facilityForm); return '<span class="official-tag" title="' + escapeHtml(si.title) + '"' + (si.kind === 'pinned' ? ' style="background:var(--amber); color:#1a1206;"' : '') + '>' + escapeHtml(si.text) + '</span>'; })()
             : (noFacilitySet
               ? '<span class="unofficial-tag" style="color: var(--amber-text);">⚠️ 시설물 종류/형식 미설정 — 시설물 정보를 먼저 입력하면 손상명이 자동 연결됩니다</span>'
               : '<span class="unofficial-tag">일반참고·비공식</span>'));
@@ -26716,6 +26720,22 @@
   };
 
   // 이 프로젝트가 쓰는 버전: 'v1' · 'v1 (일부 수정)' · '기존 기준 v0' · null(조직/기기 마스터 사용)
+  // v195: 손상명 목록이 어디서 왔는지 한 줄로 알려 준다 (resolveDamageStandard 와 같은 순서). kind: pinned(프로젝트에 고정) · shared(조직/기기, 고정 안 됨) · base(기준DB, 고정 안 됨)
+  function dmMasterSourceInfo(proj, type, form){
+    const t = String(type || '').trim(), f = String(form || '').trim();
+    const pinned = proj && proj.damageMaster && proj.damageMaster[t] && proj.damageMaster[t][f];
+    if(pinned){
+      const v = proj.damageMasterVersion && proj.damageMasterVersion[t] && proj.damageMasterVersion[t][f];
+      const from = proj.damageMasterSource && proj.damageMasterSource[t] && proj.damageMasterSource[t][f];
+      return { kind: 'pinned', text: '손상마스터' + (v != null ? ' v' + v : '') + ' · 프로젝트에 고정', title: '이 프로젝트가 가진 손상마스터입니다' + (from ? ' (출처: ' + from + ')' : '') + '. 다른 프로젝트·기기의 변경은 이 프로젝트에 영향을 주지 않습니다.' };
+    }
+    const orgId = proj && proj.organizationId;
+    if(orgId && orgDamageMasterCache[orgId] && orgDamageMasterCache[orgId][t] && orgDamageMasterCache[orgId][t][f] && (orgDamageMasterCache[orgId][t][f].data || []).length)
+      return { kind: 'shared', text: '조직 공유 손상마스터 · 고정 안 됨', title: '조직에서 공유하는 목록을 그대로 보고 있습니다. 프로젝트에 고정되어 있지 않아 조직 목록이 바뀌면 같이 바뀝니다.' };
+    if(globalDamageMaster[t] && globalDamageMaster[t][f] && globalDamageMaster[t][f].length)
+      return { kind: 'shared', text: '이 기기 손상마스터 · 고정 안 됨', title: '이 기기에 저장된 목록입니다. 다른 기기에는 없고 프로젝트에 고정되어 있지 않습니다.' };
+    return { kind: 'base', text: '기본 목록 ' + standardDbVersion + ' · 고정 안 됨', title: '프로젝트에 손상마스터가 아직 없어 앱 안의 기본 목록을 쓰고 있습니다. 손상마스터 화면의 [🗂 버전]에서 이 프로젝트에 적용할 수 있습니다.' };
+  }
   function dmProjectReleaseInfo(proj){
     if(!proj) return null;
     const has = proj.damageMaster && Object.values(proj.damageMaster).some(o => o && Object.keys(o).length);
