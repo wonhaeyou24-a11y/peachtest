@@ -2862,6 +2862,7 @@
         <label>주소<input id="fmAddress" type="text" placeholder="예: OO시 OO구 OO로 123"></label>
         <label>관리기관<input id="fmAgency" type="text" placeholder="예: OO시설공단"></label>
         <label>준공년도<input id="fmYear" type="text" inputmode="numeric" placeholder="예: 2005"></label>
+        <label>주변 절·성토사면 / 사면 보호시설<select id="fmSlopeExists"><option value="">(미정)</option><option value="있음">있음</option><option value="없음">없음</option></select></label>
       </div>
       <!-- 기준점(시점·종점): 정보 수정 때만 보인다. 손상 위치를 "시점에서 몇 m"로 계산하는 기준 -->
       <div id="fmRefSection" style="display:none; margin-top:14px; padding-top:12px; border-top:1px solid var(--line);">
@@ -3605,7 +3606,7 @@
   // 빌드 식별자 — service-worker.js 의 CACHE_NAME 과 함께 올린다. 진단로그의
   // "앱 시작" 항목에 찍혀서, 두 기기가 서로 다른 버전을 쓰고 있는지(=한쪽 PWA가
   // 옛 캐시를 물고 있는지) 바로 확인할 수 있다.
-  const PS_BUILD = 'v193';
+  const PS_BUILD = 'v194';
   try{ window.__PS_BUILD = PS_BUILD; }catch(e){}
   try{
     document.addEventListener('DOMContentLoaded', ()=>{
@@ -6132,7 +6133,7 @@
   // 근거로 항목을 다시 구성해드릴 수 있습니다.
   const FACILITY_FORMS = {
     '옹벽': ['콘크리트 옹벽', '보강토 옹벽', '석축(돌쌓기)', '돌망태 옹벽', '기타'],
-    '절토사면': ['토사사면', '암반사면(연약암반)', '암반사면(절리/파쇄암반)', '혼합사면', '기타'],
+    '절토사면': ['토사사면', '암반사면(연약암반)', '암반사면(절리암반)', '암반사면(파쇄암반)', '혼합사면', '암반사면(절리/파쇄암반)', '기타'],   // v194: 절리·파쇄 분리 (예전 '(절리/파쇄암반)' 은 기존 시설물용으로 끝에 남김)
     '기타': ['기타']
   };
 
@@ -6718,6 +6719,32 @@
     return forms;
   }
   DM_RELEASES.push({ num: 2, date: '2026-11-22', note: '보강시설 부위 세분(기대기식·계단식옹벽·돌망태·격자블럭·앵커) + 앵커 손상명(양호 포함)', forms: dmReinforceRelease(DM_RELEASES[1].forms) });
+  // ================================================================
+  // v194: 데스크 맞춤 — 옹벽 부위를 세부지침의 주변영향인자 상·하위로 정리하고 공중이용부위를 두며, 절리·파쇄암반 형식을 나눈다.
+  //  손상마스터 새 기본 버전(num 3): 기존 버전(num 0~2)은 그대로 둔다. 데스크는 예전 부위 이름도 읽는다.
+  // ================================================================
+  const PS_SURROUND_PARTS = { drain: '주변영향인자(배수시설)', slope: '주변영향인자(사면상태)', aux: '주변영향인자(부대시설)' };
+  const PS_WALL_PUBLIC = [['추락방지시설(난간·방호울타리) 변형·파손·부식', ['파손부 보수·교체']], ['도로포장 균열·파손', ['균열 보수 및 포장 재시공']],
+    ['신축이음부 손상(단차·누수·파손)', ['신축이음장치 보수·교체']], ['환기구 등의 덮개 불량', ['덮개 교체·보수']]];
+  function dmSurroundRelease(prevForms){
+    const forms = JSON.parse(JSON.stringify(prevForms || {}));
+    Object.keys(forms['옹벽'] || {}).forEach(form => {
+      const arr = forms['옹벽'][form];
+      if(!Array.isArray(arr) || arr.some(e => e && /^주변영향인자\(/.test(e.component || ''))) return;   // 이미 반영된 형식은 건드리지 않는다
+      arr.forEach(e => {
+        if(!e) return;
+        const c = e.component || '', n = e.damageType || '';
+        if(/사면상태/.test(n) || c === '배면/사면부') e.component = PS_SURROUND_PARTS.slope;
+        else if(c === '배수시설' || /^배수상태/.test(n)) e.component = PS_SURROUND_PARTS.drain;
+        else if(c === '통로암거' || c === '수로암거' || c === '기타') e.component = PS_SURROUND_PARTS.aux;
+      });
+      if(!arr.some(e => e && e.component === '공중이용부위')) PS_WALL_PUBLIC.forEach(([damageType, repairOptions]) => arr.push({ damageType, component: '공중이용부위', cause: '', investigationItems: '', repairOptions, reinforcementOptions: [], enabled: true }));
+    });
+    const sl = forms['절토사면'] || {}, legacy = sl['암반사면(절리/파쇄암반)'];
+    if(legacy) ['암반사면(절리암반)', '암반사면(파쇄암반)'].forEach(f => { if(!sl[f]) sl[f] = JSON.parse(JSON.stringify(legacy)); });
+    return forms;
+  }
+  DM_RELEASES.push({ num: 3, date: '2026-11-30', note: '옹벽 부위를 주변영향인자(배수시설·사면상태·부대시설)로 정리 + 옹벽 공중이용부위 + 절리암반/파쇄암반 형식 분리', forms: dmSurroundRelease(DM_RELEASES[2].forms) });
   // 점검의견 안의 앵커 번호 표시: [앵커 1-5] · [앵커 계단식 2-3]
   function psAnchorTokenParse(comment){
     const m = /\[\s*앵커([^\]]*)\]/.exec(String(comment || ''));
@@ -10744,7 +10771,10 @@
     if (STANDARD_DB[normType] && STANDARD_DB[normType][normForm]) {
       return STANDARD_DB[normType][normForm];
     }
-    
+
+    // 5. (v194) 새로 나눈 형식이 마스터에 없으면 예전 형식(절리/파쇄암반)의 목록으로 되돌려 찾는다
+    if (normType === '절토사면' && /^암반사면\((절리|파쇄)암반\)$/.test(normForm)) return resolveDamageStandard(normType, '암반사면(절리/파쇄암반)');
+
     return null;
   }
 
@@ -13792,6 +13822,7 @@
   const fmAddress = document.getElementById('fmAddress');
   const fmAgency = document.getElementById('fmAgency');
   const fmYear = document.getElementById('fmYear');
+  const fmSlopeExists = document.getElementById('fmSlopeExists');   // v194: 옹벽 주변영향인자의 사면조사 해당 여부 (데스크 평가식)
   const fmCancel = document.getElementById('fmCancel');
   const fmCreate = document.getElementById('fmCreate');
 
@@ -13938,7 +13969,7 @@
     fmTypeOtherWrap.style.display='none'; fmTypeOther.value='';
     fmDesc.value=''; fmLength.value=''; fmHeight.value='';
     fmSurveyDate.value = new Date().toISOString().slice(0,10);
-    fmRoute.value=''; fmAddress.value=''; fmAgency.value=''; fmYear.value='';
+    fmRoute.value=''; fmAddress.value=''; fmAgency.value=''; fmYear.value=''; fmSlopeExists.value='';
     renderRefPoints(null); // 새 시설물에는 기준점 구역을 숨긴다(만든 뒤 "정보 수정"에서 찍는다)
     facilityModal.style.display = 'flex';
   }
@@ -14379,6 +14410,7 @@
     fmRoute.value = site.route || '';
     fmAddress.value = site.address || '';
     fmAgency.value = site.agency || '';
+    fmSlopeExists.value = site.slopeExists || '';
     fmYear.value = site.completionYear || '';
     renderRefPoints(site);
     facilityModal.style.display = 'flex';
@@ -14413,6 +14445,7 @@
         site.address = fmAddress.value.trim();
         site.agency = fmAgency.value.trim();
         site.completionYear = fmYear.value.trim();
+        site.slopeExists = fmSlopeExists.value || '';
         await applyDamageMasterSnapshotIfNeeded(site);
         renderSiteList();
         refreshStageHeader();
@@ -14443,6 +14476,7 @@
       address: fmAddress.value.trim(),
       agency: fmAgency.value.trim(),
       completionYear: fmYear.value.trim(),
+      slopeExists: fmSlopeExists.value || '',
       savedAt: new Date().toISOString(),
       baseImageSrc: null,
       markers: [],
@@ -22477,7 +22511,7 @@
       const SCENIC_BASE = ['시점', '종점', '전체전경'];
       const SCENIC_BY_TYPE = {
         '사면': ['상부', '하부', '측면', '진입부', '소단', '산마루', '하단부', '배수시설', '보호시설(낙석방지망·울타리)', '암반 노출부'],
-        '옹벽': ['전면부', '배면(상부사면)', '기초부', '배수시설', '통로암거·수로암거', '기타']
+        '옹벽': ['전면부', '지반·기초부', '주변영향인자(배수시설)', '주변영향인자(사면상태)', '주변영향인자(부대시설)', '공중이용부위', '기타']
       };
       function scenicParts(site){
         const t = String((site && site.facilityType) || '');

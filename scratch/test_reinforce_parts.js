@@ -17,7 +17,7 @@ const M = new Function('STANDARD_DB', code + '\n; return { DM_RELEASES, dmReinfo
 const R = M.DM_RELEASES, r1 = R.find(r => r.num === 1), r2 = R.find(r => r.num === 2);
 const FORMS = ['토사사면', '암반사면(연약암반)', '암반사면(절리/파쇄암반)', '혼합사면'];
 
-check('손상마스터 버전은 0 · 1 · 2 이고 가장 큰 num(2)이 새 프로젝트 기본이 된다', R.map(r => r.num).join() === '0,1,2' && !!r2 && /보강시설/.test(r2.note));
+check('손상마스터 버전은 0 · 1 · 2 · 3 (v194 에서 3 추가). num 2 가 보강시설 버전이다', R.map(r => r.num).join() === '0,1,2,3' && !!r2 && /보강시설/.test(r2.note));
 const comps = (rel, form) => new Set(rel.forms['절토사면'][form].map(e => e.component));
 const WITH_OLD = FORMS.filter(f => r1.forms['절토사면'][f].some(e => e.component === '보강시설' && e.damageType === '앵커 누수'));   // 예전 앵커 누수 항목이 있던 형식 (토사사면에는 원래 없음)
 check('num 1 은 바뀌지 않았다 (보강시설(…) 부위 없음, 예전 보강시설 앵커 항목 그대로)', FORMS.every(f => ![...comps(r1, f)].some(c => /^보강시설\(/.test(c))) && WITH_OLD.length >= 3, WITH_OLD.join('|'));
@@ -47,5 +47,5 @@ check('잘못된 값(0 · 음수 · 글자)은 번호로 치지 않는다', S('�
 // 코드 연결 확인
 check('손상기록 카드에 앵커 번호 입력이 있고 점검의견 입력과 동기화된다', html.includes("al.textContent = '앵커 번호 (단-번호)") && html.includes('anchorSyncComment = ()=>{ cInput.value') && html.includes('psAnchorTokenSet(d.investigatorComment'));
 check('앵커 번호 입력은 손상명이 앵커로 시작할 때만 나온다', html.includes("if(/^앵커/.test(String(d.damageType || '').trim())){"));
-check('빌드 번호 v193 · 서비스워커 캐시 이름도 같이 올렸다', /const PS_BUILD = 'v193'/.test(html) && /point-shot-v193/.test(fs.readFileSync(path.join(__dirname, '..', 'service-worker.js'), 'utf8')));
+check('빌드 번호 v193 이상 · 서비스워커 캐시 이름도 같이 올렸다', /const PS_BUILD = 'v19[3-9]'/.test(html) && /point-shot-v19[3-9]/.test(fs.readFileSync(path.join(__dirname, '..', 'service-worker.js'), 'utf8')));
 console.log(fail ? `\n실패 ${fail}건` : '\n모두 통과'); process.exit(fail ? 1 : 0);
