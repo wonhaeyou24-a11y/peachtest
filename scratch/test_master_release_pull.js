@@ -19,6 +19,6 @@ check('버전 목록 · 최신 · 적용 대상이 앱 안 버전 + 받은 발�
 check('새 시설물 마스터를 만들기 전에 발행본을 먼저 받아 본다 (최대 4초)', /await ensureMasterReleases\(\);/.test(html) && /new Promise\(r => setTimeout\(r, 4000\)\)/.test(html));
 check('앱 시작 3초 뒤 · 온라인이 될 때 · 🗂 버전을 열 때 받는다 (initPeachShotApp 은 건드리지 않는다)', /setTimeout\(psMasterReleaseSync, 3000\)/.test(html) && /addEventListener\('online', \(\)=> setTimeout\(psMasterReleaseSync, 2000\)\)/.test(html) && /openDmVersions = async function\(\)\{\s*await loadDmVersions\(\);\s*try\{ await Promise\.race\(\[pullMasterReleases\(\)/.test(html));
 check('적용하면 번호 · 출처도 프로젝트에 기록한다 (배지용)', /damageMasterSource\[type\]\[form\] = \(r\.cloud \? '데스크 발행본 v' : '기본 버전 v'\) \+ r\.num \+ ' 적용'/.test(html));
-check('배지에 "새 v번호 있음"이 붙는다', /' · 새 v' \+ newer \+ ' 있음'/.test(html));
-check('빌드 번호 v196 · 서비스워커 캐시 이름', /const PS_BUILD = 'v196'/.test(html) && /v196/.test(fs.readFileSync(path.join(__dirname, '..', 'service-worker.js'), 'utf8')));
+check('배지와 🗂 버전 단추에 "새 v번호"가 붙고, 시작할 때 알림창은 뜨지 않는다', /' · 새 v' \+ newer \+ ' 있음'/.test(html) && /vb\.dataset\.base \+ \(pj && pj\.damageMasterRelease != null/.test(html) && !/showToastSafe\('새 손상마스터/.test(html));
+check('빌드 번호 v196 이상 · 서비스워커 캐시 이름', /const PS_BUILD = 'v19[6-9]'/.test(html) && /v19[6-9]/.test(fs.readFileSync(path.join(__dirname, '..', 'service-worker.js'), 'utf8')));
 console.log(fail ? `\n실패 ${fail}건` : '\n모두 통과'); process.exit(fail ? 1 : 0);

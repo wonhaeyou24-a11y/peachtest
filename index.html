@@ -3284,7 +3284,7 @@
       <button class="ghost" onclick="closeDamageMaster()">닫기</button>
       <button class="ghost" onclick="saveDamageMaster()" title="지금 이 프로젝트에서만 이 설정을 사용합니다. 다른 프로젝트나 앞으로 만들 프로젝트에는 영향이 없습니다.">이 프로젝트에만 저장</button>
       <button class="ghost" id="btnSaveDamageMasterOrg" onclick="saveDamageMasterOrg()" style="display:none;" title="같은 조직(팀) 소속이면 팀원 모두가 다음 조사부터 이 내용을 받습니다. 조직 관리자만 가능합니다.">🏢 조직(팀) 전체에 저장</button>
-      <button class="primary" onclick="saveDamageMasterGlobal()" title="이 기기에서만 여러 프로젝트가 공유하는 손상마스터에 저장합니다. 다른 사람의 기기나 다른 팀원에게는 전달되지 않습니다.">이 기기에 저장 (재사용)</button>
+      <button class="primary" id="btnSaveDamageMasterGlobal" onclick="saveDamageMasterGlobal()" title="이 기기에서만 여러 프로젝트가 공유하는 손상마스터에 저장합니다. 다른 사람의 기기나 다른 팀원에게는 전달되지 않습니다.">이 기기에 저장 (재사용)</button>
     </div>
   </div>
 </div>
@@ -3606,7 +3606,7 @@
   // 빌드 식별자 — service-worker.js 의 CACHE_NAME 과 함께 올린다. 진단로그의
   // "앱 시작" 항목에 찍혀서, 두 기기가 서로 다른 버전을 쓰고 있는지(=한쪽 PWA가
   // 옛 캐시를 물고 있는지) 바로 확인할 수 있다.
-  const PS_BUILD = 'v196';
+  const PS_BUILD = 'v197';
   try{ window.__PS_BUILD = PS_BUILD; }catch(e){}
   try{
     document.addEventListener('DOMContentLoaded', ()=>{
@@ -5507,17 +5507,21 @@
   // 그 사이에 "여러 프로젝트가 공유하는 라이브러리" 계층을 하나 추가하는 것뿐이다.
   // 형태: globalDamageMaster[시설물종류][시설물형식] = [ {damageType, component, cause, ...}, ... ]
   // ================================================================
+  // v197: 조직 공유 · 이 기기 공용 손상마스터는 쓰지 않는다 (목록의 정본은 데스크 발행본). 저장소의 예전 자료는 지우지 않는다 — true 로 하면 예전처럼 읽는다.
+  const PS_LEGACY_MASTER = false;
   let globalDamageMaster = {};
   let globalDamageMasterVersion = {}; // globalDamageMasterVersion[type][form] = 1,2,3...
   const GLOBAL_DAMAGE_MASTER_KEY = 'point-shot-global-damage-master';
   const GLOBAL_DAMAGE_MASTER_VERSION_KEY = 'point-shot-global-damage-master-version';
   async function loadGlobalDamageMaster(){
+    if(!PS_LEGACY_MASTER){ globalDamageMaster = {}; globalDamageMasterVersion = {}; return; }   // v197: 메모리에는 빈 값만 (저장소의 자료는 그대로)
     try{ globalDamageMaster = (await storageGet(GLOBAL_DAMAGE_MASTER_KEY)) || {}; }
     catch(e){ globalDamageMaster = {}; }
     try{ globalDamageMasterVersion = (await storageGet(GLOBAL_DAMAGE_MASTER_VERSION_KEY)) || {}; }
     catch(e){ globalDamageMasterVersion = {}; }
   }
   async function saveGlobalDamageMaster(){
+    if(!PS_LEGACY_MASTER){ dmLibInvalidate(); return; }   // v197: 저장소의 예전 공용 자료를 빈 값으로 덮어쓰지 않는다
     await storageSet(GLOBAL_DAMAGE_MASTER_KEY, globalDamageMaster);
     await storageSet(GLOBAL_DAMAGE_MASTER_VERSION_KEY, globalDamageMasterVersion);
     dmLibInvalidate();
@@ -5601,10 +5605,12 @@
   let orgDamageMasterCache = {}; // orgDamageMasterCache[orgId][type][form] = { data:[...], version:N }
   const ORG_DAMAGE_MASTER_CACHE_KEY = 'point-shot-org-damage-master-cache';
   async function loadOrgDamageMasterCache(){
+    if(!PS_LEGACY_MASTER){ orgDamageMasterCache = {}; return; }   // v197
     try{ orgDamageMasterCache = (await storageGet(ORG_DAMAGE_MASTER_CACHE_KEY)) || {}; }
     catch(e){ orgDamageMasterCache = {}; }
   }
   async function saveOrgDamageMasterCache(){
+    if(!PS_LEGACY_MASTER) return;   // v197
     await storageSet(ORG_DAMAGE_MASTER_CACHE_KEY, orgDamageMasterCache);
   }
 
@@ -5617,6 +5623,7 @@
   // 온라인+로그인 상태면 Supabase에서 최신을 받아 캐시에 반영한다. 실패해도 조용히
   // 무시하고 기존 캐시(오프라인 마지막 버전)를 그대로 쓴다 — 현장조사를 절대 막지 않는다.
   async function pullOrgDamageMaster(orgId, type, form){
+    if(!PS_LEGACY_MASTER) return null;   // v197: 조직 공유 손상마스터는 읽지 않는다
     if(!orgId || !type || !form) return null;
     if(!supabaseClient || !supabaseSession || !navigator.onLine) return orgDamageMasterCache[orgId] && orgDamageMasterCache[orgId][type] && orgDamageMasterCache[orgId][type][form];
     try{
@@ -5643,6 +5650,7 @@
   // RLS가 조직 Admin만 허용하므로, Admin이 아니면 여기서 자연스럽게 실패한다(그래도
   // 기기 저장은 이미 끝난 뒤이므로 데이터가 없어지진 않는다).
   async function pushOrgDamageMaster(orgId, type, form, data){
+    if(!PS_LEGACY_MASTER) return { ok:false, reason:'조직 공유 저장은 없어졌습니다 — 손상마스터는 데스크에서 발행합니다.' };   // v197
     if(!orgId) return { ok:false, reason:'조직이 없는 프로젝트입니다.' };
     if(!supabaseClient || !supabaseSession) return { ok:false, reason:'로그인이 필요합니다.' };
     if(!navigator.onLine) return { ok:false, reason:'오프라인 상태입니다. 온라인이 되면 다시 시도해주세요.' };
@@ -6826,7 +6834,7 @@
       const latest = dmLatestRelease();
       if(latest.num > proj.damageMasterRelease && !masterRelNotified[latest.num]){
         masterRelNotified[latest.num] = true;
-        showToastSafe('새 손상마스터 v' + latest.num + ' 이 있습니다 — 더보기 › 손상마스터 관리 › 🗂 버전 에서 이 프로젝트에 적용할 수 있습니다.');
+        console.info('새 손상마스터 v' + latest.num + ' 이 있습니다 (🗂 버전에서 이 프로젝트에 적용)');   // 시작 때 알림창이 뜨지 않도록 화면 표시는 배지·🗂 버튼 글자로만 한다
       }
     }catch(e){}
   }
@@ -25724,6 +25732,19 @@
     dmIsDirty = false;
     document.getElementById('dmUnsavedWarning').style.display = 'none';
     document.getElementById('dmSourceNote').style.display = 'none';
+    try{   // v196: 진행 중 프로젝트보다 새 발행본이 있으면 🗂 버전 단추에 표시한다
+      const vb = document.getElementById('btnOpenDmVersions'), pj = projects.find(p => p.id === currentProjectId), lt = dmLatestRelease();
+      if(vb){ if(!vb.dataset.base) vb.dataset.base = vb.textContent; vb.textContent = vb.dataset.base + (pj && pj.damageMasterRelease != null && lt && lt.num > pj.damageMasterRelease ? ' · 새 v' + lt.num : ''); }
+    }catch(e){}
+    if(!PS_LEGACY_MASTER){   // v197: 공유 저장 단추를 숨기고 안내를 보여 준다
+      const gb = document.getElementById('btnSaveDamageMasterGlobal'); if(gb) gb.style.display = 'none';
+      const ib = document.getElementById('btnDmAllImport'); if(ib) ib.style.display = 'none';
+      if(!document.getElementById('dmNoShareNote')){
+        const n = document.createElement('div'); n.id = 'dmNoShareNote'; n.className = 'std-ref-note'; n.style.cssText = 'margin-bottom:12px;';
+        n.textContent = '손상마스터는 데스크에서 발행하고, 새 버전은 [🗂 버전]에서 이 프로젝트에 적용합니다. 이 화면에서는 이 프로젝트에만 고쳐 저장할 수 있습니다 (이 기기·조직 공유 저장은 없어졌습니다).';
+        const an = document.getElementById('dmSourceNote'); if(an && an.parentNode) an.parentNode.insertBefore(n, an);
+      }
+    }
 
     // 조직 프로젝트이고 내가 그 조직 Admin일 때만 "조직 전체에 저장" 버튼을 보여준다.
     // (Admin이 아니어도 버튼을 눌러볼 순 있지만 Supabase RLS가 막아줘서 안전하다 —
@@ -25732,7 +25753,7 @@
     const orgBtn = document.getElementById('btnSaveDamageMasterOrg');
     if (orgBtn) {
       const orgId = proj && proj.organizationId;
-      orgBtn.style.display = (orgId && myRoleByOrg[orgId] === 'Admin') ? 'inline-block' : 'none';
+      orgBtn.style.display = (PS_LEGACY_MASTER && orgId && myRoleByOrg[orgId] === 'Admin') ? 'inline-block' : 'none';
     }
     
     dmTypeSel.innerHTML = '<option value="">선택하세요</option>';
@@ -26878,6 +26899,7 @@
     const top = document.getElementById('dvBody'); if(!top) return;
     top.innerHTML = '';
     dvRenderSimple(top);
+    if(!PS_LEGACY_MASTER) return;   // v197: 이 기기 기본값 비교·정리 점검·파일은 쓰지 않는다
     const det = document.createElement('details'); det.style.cssText = 'margin-top:16px;';
     det.innerHTML = '<summary style="cursor:pointer; font-weight:700; font-size:13px;">고급 — 이 기기 기본값 비교 · 정리 점검 · 파일 (관리자용)</summary>';
     const inner = document.createElement('div'); inner.style.cssText = 'padding-top:10px;'; det.appendChild(inner); top.appendChild(det);
@@ -27012,6 +27034,7 @@
   // 이 저장으로 바뀌지 않는다. 버전만 올라가고, 새로 시설물을 등록하는 프로젝트부터
   // applyDamageMasterSnapshotIfNeeded()를 통해 이 버전을 스냅샷으로 받는다.
   window.saveDamageMasterGlobal = async function() {
+    if(!PS_LEGACY_MASTER){ alert('이 기기에 공용으로 저장하는 기능은 없어졌습니다.\n손상마스터는 데스크에서 발행하고, 이 프로젝트만 다르게 쓰려면 [이 프로젝트에만 저장]을 쓰세요.'); return; }   // v197
     const type = dmTypeSel.value;
     const form = dmFormSel.value;
     if (!type || !form) return;
@@ -27036,6 +27059,7 @@
 
   // ---- 조직(팀) 전체에 저장 — Supabase ps_damage_master, 조직 Admin만 가능 ----
   window.saveDamageMasterOrg = async function() {
+    if(!PS_LEGACY_MASTER){ alert('조직 공유 저장은 없어졌습니다.\n손상마스터는 데스크에서 발행합니다.'); return; }   // v197
     const type = dmTypeSel.value;
     const form = dmFormSel.value;
     if (!type || !form) return;
