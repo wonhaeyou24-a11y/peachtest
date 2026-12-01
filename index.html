@@ -2582,6 +2582,40 @@
 </style>
 <style>#damageMasterModal.dm-ro #dmPartsList input, #damageMasterModal.dm-ro #dmPartsList select, #damageMasterModal.dm-ro #dmPartsList textarea, #damageMasterModal.dm-ro #dmDamageList input, #damageMasterModal.dm-ro #dmDamageList select, #damageMasterModal.dm-ro #dmDamageList textarea{pointer-events:none;}
 #damageMasterModal.dm-ro #dmPartsList button, #damageMasterModal.dm-ro #dmDamageList button{display:none !important;}</style>
+<!-- v201 모바일 안정화: 누르는 영역 40px 이상 · 더블탭 지연/탭 깜빡임 제거 · 모달 스크롤이 뒤 화면으로 번지지 않게. (보이는 모양은 그대로, 마우스·넓은 화면에는 영향 없음) -->
+<style id="psMobileV201">
+html{ touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+.modal-body{ overscroll-behavior: contain; }
+@media (pointer: coarse), (max-width: 700px){
+  button:not(:disabled):active{ filter: brightness(0.93); }
+  #mhMore{ min-width:40px; min-height:40px; }
+  #mhProject{ padding-top:9px !important; padding-bottom:10px !important; margin-top:-7px !important; margin-bottom:-7px !important; }   /* 누름 영역만 넓히고 자리는 그대로(여백으로 상쇄) */
+  #mhFacility{ padding-top:10px !important; padding-bottom:9px !important; margin-top:-1px !important; margin-bottom:-7px !important; }
+  #tabImageMode, #tabMapMode, .drawing-tab-add{ min-height:40px; }
+  #btnToggleLogFilter{ padding:11px 12px !important; margin:-9px -5px !important; }
+  .log-item-mobile .lim-chev{ min-height:40px; min-width:48px; }
+  .log-item-mobile .lim-del{ min-width:40px; min-height:40px; }
+  .close-x{ min-width:40px; min-height:40px; }
+  .card-btn, .fc-btn{ min-height:38px; min-width:46px; }
+  .thumb-download, .thumb-delete{ min-width:36px; min-height:36px; }
+  .log-btn{ min-height:40px; }
+  input[type=checkbox], input[type=radio]{ min-width:20px; min-height:20px; }
+}
+/* 창 높이: 휴대폰 브라우저는 주소창이 보이는 동안 vh 가 실제 보이는 높이보다 커서 창 아래(저장 단추)가 가려질 수 있다 → 보이는 높이(dvh)에 맞춘다 */
+@supports (height: 100dvh){
+  .modal{ max-height: 85dvh; }
+  .modal-backdrop > .modal[style*="vh"]{ max-height: 92dvh !important; }
+  #captureModal .modal{ max-height: 97dvh; }
+  #captureModal video{ height: 62dvh; }
+  @media (max-width: 480px){ #captureModal video{ height: 56dvh; } }
+  .psd-card{ max-height: 86dvh; }
+}
+/* 창이 열릴 때 갑자기 뜨지 않게 살짝 나타난다 (크기·위치는 바꾸지 않는 투명도만 — 열리는 순간 크기를 재는 코드에 영향 없음) */
+@keyframes psModalFade{ from{ opacity:0; } to{ opacity:1; } }
+@media (prefers-reduced-motion: no-preference){
+  .modal-backdrop, .modal-backdrop > .modal{ animation: psModalFade .16s ease-out; }
+}
+</style>
 </head>
 
 <body>
@@ -3610,7 +3644,7 @@
   // 빌드 식별자 — service-worker.js 의 CACHE_NAME 과 함께 올린다. 진단로그의
   // "앱 시작" 항목에 찍혀서, 두 기기가 서로 다른 버전을 쓰고 있는지(=한쪽 PWA가
   // 옛 캐시를 물고 있는지) 바로 확인할 수 있다.
-  const PS_BUILD = 'v200';
+  const PS_BUILD = 'v201';
   try{ window.__PS_BUILD = PS_BUILD; }catch(e){}
   try{
     document.addEventListener('DOMContentLoaded', ()=>{
@@ -27125,6 +27159,21 @@
     loadDmConfig();
   };
 
+/* v201 빠른 연속 탭(더블탭) 방지 — 손상 추가·직전 손상과 같게·사진 추가 촬영이 한 번의 누름에 두 번 실행되는 것을 막는다.
+   기존 단추의 동작·저장 코드는 그대로 두고, 같은 단추를 0.7초 안에 다시 누른 것만 무시한다. (삭제 단추는 건드리지 않는다) */
+(function(){
+  const last = Object.create(null);
+  const SEL = '#pqAddDamage, #btnAddMorePhotos, #btnPickGallery, #btnMoveMarker, #previewGrid button.log-btn';
+  document.addEventListener('click', function(e){
+    const b = e.target && e.target.closest ? e.target.closest(SEL) : null;
+    if (!b) return;
+    const txt = (b.textContent || '').trim();
+    if (b.classList.contains('log-btn') && !/^[+＋]\s*손상 추가|^↺/.test(txt)) return;   // 이 손상기록 삭제 등은 그대로
+    const key = b.id || txt, now = Date.now();
+    if (last[key] && now - last[key] < 700) { e.stopImmediatePropagation(); e.preventDefault(); return; }
+    last[key] = now;
+  }, true);
+})();
 })();
 </script>
 

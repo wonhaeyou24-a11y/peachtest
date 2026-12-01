@@ -21,5 +21,5 @@ check('기기 횟수가 같으면(둘 다 2회) 팀 사용 빈도로 가른다',
 check('usage 가 없는 마스터(예전 버전·프로젝트 사본)는 예전 순서 그대로다', sorter(names.slice(0, 5).map(n => E(n, '전면부')), true, { component: '전면부' }, {}, ['세굴', '균열', '박락', '기타']).join() === '세굴,균열,박락,기타');
 check('usage 가 숫자가 아니거나 음수면 0 으로 본다', sorter([E('가', '전면부', 'x'), E('나', '전면부', -4), E('다', '전면부', 3)], true, { component: '전면부' }, {}, ['가', '나', '다']).join() === '다,가,나');
 check('기준 목록이 없으면(usingStandard=false) 예전 정렬 그대로다', sorter([], false, { component: '' }, { '가': 1, '나': 5 }, ['가', '나', '기타']).join() === '나,가,기타');
-check('빌드 번호 v200 이상 · 서비스워커 캐시 이름', /const PS_BUILD = 'v(20\d|2\d\d)'/.test(html) && /v200/.test(fs.readFileSync(path.join(__dirname, '..', 'service-worker.js'), 'utf8')));
+check('빌드 번호 v200 이상 · 서비스워커 캐시 이름', /const PS_BUILD = 'v(20\d|2\d\d)'/.test(html) && /v2[0-9][0-9]/.test(fs.readFileSync(path.join(__dirname, '..', 'service-worker.js'), 'utf8')));
 console.log(fail ? `\n실패 ${fail}건` : '\n모두 통과'); process.exit(fail ? 1 : 0);
