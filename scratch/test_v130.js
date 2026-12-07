@@ -31,7 +31,7 @@ check('새 지점을 찍을 때만 justCreated 로 호출 (이미 있던 지점�
 // 받은 뒤
 check('사진을 받으면 촬영창 대신 손상내용 창을 연다 (새로 찍은 마지막 사진, 자동 입력칸)', html.includes('function openDetailAfterCapture(markerId){') && html.includes('openDetailAfterCapture(mid);') && html.includes('if(idx >= 0) openPreview(markerId, idx); else openPreview(markerId);'));
 check('사진첩에서 선택해도 같은 흐름 (촬영창이 안 열려 있는 휴대폰이면 손상내용 창)', html.includes("(useDirectCameraFlow() && captureModal.style.display !== 'flex')"));
-check('손상내용 창 아래줄에 "🖼 사진첩" 버튼 (휴대폰에서만 보임) + "사진 추가 촬영"은 그대로', html.includes('id="btnPickGallery" style="display:none;"') && html.includes("if(useDirectCameraFlow()) btnPickGallery.style.display = '';") && html.includes('id="btnAddMorePhotos">사진 추가 촬영</button>'));
+check('손상내용 창 아래줄에 "사진첩" 버튼 (휴대폰에서만 보임) + "사진 추가 촬영"은 그대로', html.includes('id="btnPickGallery" style="display:none;"') && html.includes("if(useDirectCameraFlow()) btnPickGallery.style.display = '';") && html.includes('id="btnAddMorePhotos" title="사진 추가 촬영">사진추가</button>'));
 
 // 취소
 check('카메라 앱에서 사진 없이 돌아오면 취소 처리: cancel 이벤트, 파일 0개 change, 돌아온 뒤 1.8초 지나도 파일이 없을 때',

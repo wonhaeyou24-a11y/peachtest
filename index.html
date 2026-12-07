@@ -2616,6 +2616,25 @@ html{ touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
   .modal-backdrop, .modal-backdrop > .modal{ animation: psModalFade .16s ease-out; }
 }
 </style>
+<!-- v202 지점 상세(손상내용) 창: 휴대폰 세로에서 전체 화면 · 아래 버튼 정리(왼쪽 위치이동·사진첩·지점삭제 / 오른쪽 사진추가·저장·닫기) · 안쪽 중복 [+ 손상 추가] 숨김.
+     저장·삭제·촬영 코드는 그대로이고 화면 배치(CSS)와 단추 글자만 바꾼다. PC 인스펙터 칸(#inspectorInlineSlot)·가로 화면에는 적용되지 않는다. -->
+<style id="psPreviewV202">
+@media (max-width: 700px) and (orientation: portrait){
+  #previewModal.modal-backdrop{ padding:0; align-items:stretch; }
+  #previewModal.modal-backdrop > .modal{ max-width:none; width:100%; height:100dvh; max-height:100dvh; border:none; border-radius:0; }
+  #previewModal.modal-backdrop .damage-add-inner{ display:none; }
+  #previewModal .modal-foot{
+    display:grid; grid-template-columns:1fr 1fr 118px; grid-template-areas:"mv gal add" "del . sav";
+    gap:6px; padding:6px 10px; justify-content:stretch;
+  }
+  #previewModal .modal-foot button{ min-height:42px; padding:0 6px; font-size:14px; white-space:nowrap; }
+  #previewModal #btnMoveMarker{ grid-area:mv; }
+  #previewModal #btnPickGallery{ grid-area:gal; }
+  #previewModal #btnDeleteMarker{ grid-area:del; }
+  #previewModal #btnAddMorePhotos{ grid-area:add; }
+  #previewModal #btnSaveClosePreview{ grid-area:sav; }
+}
+</style>
 </head>
 
 <body>
@@ -2815,11 +2834,11 @@ html{ touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
       <button type="button" class="primary role-gated" id="pqAddDamage">＋ 손상 추가</button>
     </div>
     <div class="modal-foot">
-      <button class="ghost" id="btnMoveMarker">위치 이동</button>
-      <button class="ghost" id="btnAddMorePhotos">사진 추가 촬영</button>
-      <button class="ghost" id="btnPickGallery" style="display:none;">🖼 사진첩</button>
-      <button class="danger role-gated" id="btnDeleteMarker">지점 삭제</button>
-      <button class="primary" id="btnSaveClosePreview">✓ 저장하고 닫기</button>
+      <button class="ghost" id="btnMoveMarker">위치이동</button>
+      <button class="ghost" id="btnAddMorePhotos" title="사진 추가 촬영">사진추가</button>
+      <button class="ghost" id="btnPickGallery" style="display:none;">사진첩</button>
+      <button class="danger role-gated" id="btnDeleteMarker" title="이 지점 삭제">지점삭제</button>
+      <button class="primary" id="btnSaveClosePreview" title="저장하고 닫기">저장·닫기</button>
     </div>
   </div>
 </div>
@@ -3644,7 +3663,7 @@ html{ touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
   // 빌드 식별자 — service-worker.js 의 CACHE_NAME 과 함께 올린다. 진단로그의
   // "앱 시작" 항목에 찍혀서, 두 기기가 서로 다른 버전을 쓰고 있는지(=한쪽 PWA가
   // 옛 캐시를 물고 있는지) 바로 확인할 수 있다.
-  const PS_BUILD = 'v201';
+  const PS_BUILD = 'v202';
   try{ window.__PS_BUILD = PS_BUILD; }catch(e){}
   try{
     document.addEventListener('DOMContentLoaded', ()=>{
@@ -23411,7 +23430,7 @@ html{ touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
       damageFormBuilt = true;
 
       const addDamageBtn = document.createElement('button');
-      addDamageBtn.className = 'log-btn role-gated';
+      addDamageBtn.className = 'log-btn role-gated damage-add-inner';   // v202: 휴대폰 세로 상세창에서는 아래 고정 줄의 [＋ 손상 추가]만 보인다(이 단추는 코드가 눌러 쓰므로 숨기기만 한다)
       addDamageBtn.textContent = '+ 손상 추가';
       addDamageBtn.addEventListener('click', ()=>{
         // 같은 사진에서 방금 등록한 손상과 같은 구간일 때가 많으므로, 새 손상의
