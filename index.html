@@ -2592,9 +2592,6 @@ html{ touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
   #mhProject{ padding-top:9px !important; padding-bottom:10px !important; margin-top:-7px !important; margin-bottom:-7px !important; }   /* 누름 영역만 넓히고 자리는 그대로(여백으로 상쇄) */
   #mhFacility{ padding-top:10px !important; padding-bottom:9px !important; margin-top:-1px !important; margin-bottom:-7px !important; }
   #tabImageMode, #tabMapMode, .drawing-tab-add{ min-height:40px; }
-  #btnToggleLogFilter{ padding:11px 12px !important; margin:-9px -5px !important; }
-  .log-item-mobile .lim-chev{ min-height:40px; min-width:48px; }
-  .log-item-mobile .lim-del{ min-width:40px; min-height:40px; }
   .close-x{ min-width:40px; min-height:40px; }
   .card-btn, .fc-btn{ min-height:38px; min-width:46px; }
   .thumb-download, .thumb-delete{ min-width:36px; min-height:36px; }
@@ -2621,11 +2618,21 @@ html{ touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
 <style id="psPreviewV202">
 @media (max-width: 700px) and (orientation: portrait){
   #previewModal.modal-backdrop{ padding:0; align-items:stretch; }
-  #previewModal.modal-backdrop > .modal{ max-width:none; width:100%; height:100dvh; max-height:100dvh; border:none; border-radius:0; }
+  #previewModal.modal-backdrop > .modal{ max-width:none; width:100%; height:100%; max-height:100%; border:none; border-radius:0; }
   #previewModal.modal-backdrop .damage-add-inner{ display:none; }
+  /* 시안 6 간격: 제목줄·본문·칩 사이를 촘촘하게 */
+  #previewModal .modal-head{ padding:8px 12px; padding-top:calc(8px + env(safe-area-inset-top, 0px)); }
+  #previewModal .modal-head h2{ font-size:13px; }
+  #previewModal .modal-body{ padding:8px 12px; }
+  #previewModal .damage-type-scroll{ gap:6px; padding:2px 0 6px; }
+  #previewModal .photo-card-top img{ max-height:21dvh; }   /* 시안 6: 사진은 작게, 눌러서 큰 화면으로 본다 */
+  #previewModal .photo-card-top{ cursor:zoom-in; }
+  #previewModal .origin-chips{ display:flex; gap:6px; }
+  #previewModal .origin-chips > button{ flex:1 1 0; min-width:0; }
+  #previewModal .preview-quickbar{ padding:6px 10px; }
   #previewModal .modal-foot{
     display:grid; grid-template-columns:1fr 1fr 118px; grid-template-areas:"mv gal add" "del . sav";
-    gap:6px; padding:6px 10px; justify-content:stretch;
+    gap:6px; padding:6px 10px; padding-bottom:calc(6px + env(safe-area-inset-bottom, 0px)); justify-content:stretch;
   }
   #previewModal .modal-foot button{ min-height:42px; padding:0 6px; font-size:14px; white-space:nowrap; }
   #previewModal #btnMoveMarker{ grid-area:mv; }
@@ -3663,7 +3670,7 @@ html{ touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
   // 빌드 식별자 — service-worker.js 의 CACHE_NAME 과 함께 올린다. 진단로그의
   // "앱 시작" 항목에 찍혀서, 두 기기가 서로 다른 버전을 쓰고 있는지(=한쪽 PWA가
   // 옛 캐시를 물고 있는지) 바로 확인할 수 있다.
-  const PS_BUILD = 'v202';
+  const PS_BUILD = 'v204';
   try{ window.__PS_BUILD = PS_BUILD; }catch(e){}
   try{
     document.addEventListener('DOMContentLoaded', ()=>{
