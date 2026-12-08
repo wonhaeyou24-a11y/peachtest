@@ -2591,7 +2591,6 @@ html{ touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
   #mhMore{ min-width:40px; min-height:40px; }
   #mhProject{ padding-top:9px !important; padding-bottom:10px !important; margin-top:-7px !important; margin-bottom:-7px !important; }   /* 누름 영역만 넓히고 자리는 그대로(여백으로 상쇄) */
   #mhFacility{ padding-top:10px !important; padding-bottom:9px !important; margin-top:-1px !important; margin-bottom:-7px !important; }
-  #tabImageMode, #tabMapMode, .drawing-tab-add{ min-height:40px; }
   .close-x{ min-width:40px; min-height:40px; }
   .card-btn, .fc-btn{ min-height:38px; min-width:46px; }
   .thumb-download, .thumb-delete{ min-width:36px; min-height:36px; }
@@ -2611,6 +2610,12 @@ html{ touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
 @keyframes psModalFade{ from{ opacity:0; } to{ opacity:1; } }
 @media (prefers-reduced-motion: no-preference){
   .modal-backdrop, .modal-backdrop > .modal{ animation: psModalFade .16s ease-out; }
+}
+</style>
+<style id="psPhoneV205">
+@media (max-width: 700px){
+  /* v205: 휴대폰에서는 도면 확대·축소 단추를 숨긴다(핀치 확대는 그대로, 코드는 이 단추를 참조하므로 지우지 않고 숨김). 맞춤·눈금은 남긴다. */
+  #zoomOut, #zoomIn, #zoomLabel{ display:none; }
 }
 </style>
 <!-- v202 지점 상세(손상내용) 창: 휴대폰 세로에서 전체 화면 · 아래 버튼 정리(왼쪽 위치이동·사진첩·지점삭제 / 오른쪽 사진추가·저장·닫기) · 안쪽 중복 [+ 손상 추가] 숨김.
@@ -3670,7 +3675,7 @@ html{ touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
   // 빌드 식별자 — service-worker.js 의 CACHE_NAME 과 함께 올린다. 진단로그의
   // "앱 시작" 항목에 찍혀서, 두 기기가 서로 다른 버전을 쓰고 있는지(=한쪽 PWA가
   // 옛 캐시를 물고 있는지) 바로 확인할 수 있다.
-  const PS_BUILD = 'v204';
+  const PS_BUILD = 'v205';
   try{ window.__PS_BUILD = PS_BUILD; }catch(e){}
   try{
     document.addEventListener('DOMContentLoaded', ()=>{
@@ -25316,7 +25321,21 @@ html{ touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
       el.classList.toggle('saving', /저장 중|저장중/.test(t));
       el.classList.toggle('saved', /저장됨|저장완료/.test(t));
       el.classList.toggle('failed', /실패/.test(t));
+      // v205: 상단 오른쪽 표시는 짧게(긴 문장은 일부만 보여 잘렸다). 전체 문장은 누르면 안내로 본다.
+      el.title = t;
+      el.textContent = /실패/.test(t) ? '⚠ 저장 실패' : /저장 중|저장중/.test(t) ? '⟳ 저장 중' : /대기/.test(t) ? '⏳ 대기' : /저장됨|저장완료/.test(t) ? '● 저장됨' : t;
     });
+    if(mhSave && !mhSave.__fullTip){
+      mhSave.__fullTip = true;
+      mhSave.style.cursor = 'pointer';
+      mhSave.addEventListener('click', ()=>{
+        const tip = document.createElement('div');
+        tip.textContent = mhSave.title || mhSave.textContent;
+        tip.style.cssText = 'position:fixed;left:12px;right:12px;top:56px;z-index:4000;background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:10px;padding:10px 12px;font-size:13px;line-height:1.5;box-shadow:0 4px 16px rgba(0,0,0,.25);';
+        document.body.appendChild(tip);
+        setTimeout(()=>{ try{ tip.remove(); }catch(e){} }, 3500);
+      });
+    }
     mirrorText(projectLabel, mhProject);
 
     // 상단 중앙의 시설물명/프로젝트명을 누르면 바로 목록 창이 열려 빠르게 바꿀 수 있다
