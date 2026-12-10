@@ -3706,7 +3706,7 @@ body{ background:#fff; background-image:none; }
   // 빌드 식별자 — service-worker.js 의 CACHE_NAME 과 함께 올린다. 진단로그의
   // "앱 시작" 항목에 찍혀서, 두 기기가 서로 다른 버전을 쓰고 있는지(=한쪽 PWA가
   // 옛 캐시를 물고 있는지) 바로 확인할 수 있다.
-  const PS_BUILD = 'v208';
+  const PS_BUILD = 'v209';
   try{ window.__PS_BUILD = PS_BUILD; }catch(e){}
   try{
     document.addEventListener('DOMContentLoaded', ()=>{
@@ -4467,7 +4467,13 @@ body{ background:#fff; background-image:none; }
       updatedAt: ed.updatedAt || ed.createdAt || now,
       photos: Array.isArray(ed.photos) ? ed.photos.slice() : [],
       revision: typeof ed.revision === 'number' ? ed.revision : 1,
-      deviceId: ed.deviceId || undefined
+      deviceId: ed.deviceId || undefined,
+      // 데스크가 도면 자동 마킹으로 계산해 올린 도면 좌표(있을 때만): "전차손상 지점 미리 찍기"가 눈금 계산보다 먼저 쓴다
+      drawingId: ed.drawingId || undefined,
+      xPct: typeof ed.xPct === 'number' ? ed.xPct : undefined,
+      yPct: typeof ed.yPct === 'number' ? ed.yPct : undefined,
+      heightM: typeof ed.heightM === 'number' ? ed.heightM : undefined,
+      markSource: ed.markSource || undefined
     };
   }
 
@@ -18503,13 +18509,16 @@ body{ background:#fff; background-image:none; }
     const site = currentSiteObj();
     const dr = currentDrawingObj();
     if(!site || !dr){ alert('먼저 도면을 열어 주세요.'); return; }
-    if(!calibUsable(dr.calib)){ alert('이 도면에는 눈금 보정이 없습니다.\n도면 화면의 눈금 버튼으로 두 지점의 위치(m)를 맞춘 뒤 다시 눌러 주세요.'); return; }
+    const hasDeskXY = (existingDamages || []).some(d => d && !d.isDeleted && d.drawingId === dr.id && typeof d.xPct === 'number' && typeof d.yPct === 'number');
+    if(!calibUsable(dr.calib) && !hasDeskXY){ alert('이 도면에는 눈금 보정이 없습니다.\n도면 화면의 눈금 버튼으로 두 지점의 위치(m)를 맞춘 뒤 다시 눌러 주세요.'); return; }
     if(needsReopenConfirm()){ askReopenThen(priorPremark); return; }
     const links = priorLinkMap();
     const placed = new Set((markers || []).map(m => m && m.priorId).filter(Boolean));
     const todo = priorSortEds(existingDamages.filter(d => d && !d.isDeleted && !links.has(d.id) && !placed.has(d.id)));
     const ok = [], noPos = [], out = [];
     todo.forEach(ed => {
+      // 데스크가 계산해 올린 도면 좌표가 이 도면의 것이면 그대로 쓴다 (높이까지 반영된 자리, 사람이 데스크에서 옮긴 자리 포함)
+      if(ed.drawingId === dr.id && typeof ed.xPct === 'number' && typeof ed.yPct === 'number'){ ok.push({ ed, xy: { xPct: ed.xPct, yPct: ed.yPct, t: ed.xPct / 100, fromDesk: true } }); return; }
       const m = priorPositionM(ed.drawingPosition);
       if(m == null){ noPos.push(ed); return; }
       const xy = priorXYFromStation(dr.calib, m);
@@ -18527,7 +18536,7 @@ body{ background:#fff; background-image:none; }
       if(!yes) return;
       const taken = (markers || []).filter(m => m && m.xPct != null && m.drawingId === dr.id).map(m => [m.xPct, m.yPct]);
       ok.sort((a, b) => a.xy.t - b.xy.t).forEach(({ ed, xy }) => {
-        const nz = priorNudge(xy.xPct, xy.yPct, taken); taken.push([nz.xPct, nz.yPct]);
+        const nz = xy.fromDesk ? { xPct: xy.xPct, yPct: xy.yPct } : priorNudge(xy.xPct, xy.yPct, taken); taken.push([nz.xPct, nz.yPct]);
         const mk = newMarkerBase({ xPct: Math.round(nz.xPct * 1000) / 1000, yPct: Math.round(nz.yPct * 1000) / 1000, drawingId: dr.id }, 'manual');
         mk.priorId = ed.id;     // 이 지점은 전차 손상을 보고 미리 찍은 것 — 손상 추가 시 자동 연결
         markers.push(mk);
