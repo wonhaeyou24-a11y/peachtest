@@ -3706,7 +3706,7 @@ body{ background:#fff; background-image:none; }
   // 빌드 식별자 — service-worker.js 의 CACHE_NAME 과 함께 올린다. 진단로그의
   // "앱 시작" 항목에 찍혀서, 두 기기가 서로 다른 버전을 쓰고 있는지(=한쪽 PWA가
   // 옛 캐시를 물고 있는지) 바로 확인할 수 있다.
-  const PS_BUILD = 'v209';
+  const PS_BUILD = 'v210';
   try{ window.__PS_BUILD = PS_BUILD; }catch(e){}
   try{
     document.addEventListener('DOMContentLoaded', ()=>{
@@ -4473,8 +4473,18 @@ body{ background:#fff; background-image:none; }
       xPct: typeof ed.xPct === 'number' ? ed.xPct : undefined,
       yPct: typeof ed.yPct === 'number' ? ed.yPct : undefined,
       heightM: typeof ed.heightM === 'number' ? ed.heightM : undefined,
-      markSource: ed.markSource || undefined
+      markSource: ed.markSource || undefined,
+      // 데스크가 앞으로 더 올리는 칸(이름이 desk 로 시작하는 것)은 이 앱이 몰라도 지우지 않고 그대로 보존한다
+      ...deskPassthrough(ed)
     };
+  }
+
+  function deskPassthrough(ed){
+    const out = {};
+    try{
+      Object.keys(ed || {}).forEach(k => { if(/^desk[A-Z_]/.test(k) && ed[k] !== undefined) out[k] = ed[k]; });
+    }catch(e){}
+    return out;
   }
 
   function normalizeDamageMaster(dm){
@@ -20181,6 +20191,17 @@ body{ background:#fff; background-image:none; }
       return;
     }
     const _createImgPoint = ()=>{
+      try{   // 위치(m)는 도면 눈금에서만 자동 계산된다 — 눈금이 없는 도면에 처음 찍을 때 한 번 알려 준다
+        const dr0 = currentDrawingObj();
+        if(dr0 && !calibUsable(dr0.calib)){
+          window.__calibWarned = window.__calibWarned || {};
+          if(!window.__calibWarned[dr0.id]){ window.__calibWarned[dr0.id] = true; const tn = document.createElement('div');
+            tn.textContent = '이 도면은 눈금이 없어 위치(m)가 자동으로 나오지 않습니다. 📏 눈금을 맞추면 찍은 지점의 위치(m)가 한꺼번에 계산됩니다.';
+            tn.style.cssText = 'position:fixed;left:12px;right:12px;bottom:84px;z-index:99999;background:#3b2f1e;color:#fff;padding:10px 14px;border-radius:10px;font-size:14px;line-height:1.4;box-shadow:0 4px 14px rgba(0,0,0,.35);text-align:center';
+            tn.addEventListener('click', ()=>{ try{ tn.remove(); }catch(e){} });
+            document.body.appendChild(tn); setTimeout(()=>{ try{ tn.remove(); }catch(e){} }, 7000); }
+        }
+      }catch(e){}
       const newImgMarker = newMarkerBase({ xPct, yPct, drawingId: currentDrawingId });
       lastPointAction = { type:'create', markerId: newImgMarker.id };
       commitNewMarker(newImgMarker);
