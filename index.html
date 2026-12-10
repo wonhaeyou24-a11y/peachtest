@@ -22755,13 +22755,13 @@ body{ background:#fff; background-image:none; }
             ob.type = 'button';
             ob.className = cls + (d.damageOrigin === val ? ' active' : '');
             ob.textContent = label;
-            ob.addEventListener('click', ()=>{
+            ob.addEventListener('click', async ()=>{
               if(d.damageOrigin === val) return;
               const before = d.damageOrigin;
               if(val === 'SCENIC'){
                 // 전경은 손상이 아니므로 손상 내용이 들어 있으면 지울지 확인한다 (실수로 눌러 입력한 내용이 사라지지 않게)
                 const hasContent = d.damageType || d.measurement || d.cause || d.existingDamageId;
-                if(hasContent && !confirm('전경 사진으로 바꾸면 이 기록의 손상명·규모·원인·기존손상 연결이 지워집니다. 바꿀까요?')) return;
+                if(hasContent && !(await psConfirm('전경 사진으로 바꾸면 이 기록의 손상명·규모·원인·기존손상 연결이 지워집니다. 바꿀까요?'))) return;
                 d.damageOrigin = 'SCENIC';
                 d.existingDamageId = null; d.damageType = ''; d.damageDetail = ''; d.measurement = ''; d.cause = ''; d.failureFactor = ''; d.evaluation = '';
                 d.repairMethod = ''; d.reinforcementMethod = ''; d.changeStatus = '';

@@ -202,17 +202,10 @@ async function runSecurityE2ESimulation() {
   record('Test 5', '취소된 초대 링크 자동 수락 차단', test5Pass, 'revoked_at 존재하는 초대 링크 사전 차단 및 토큰 삭제 확인');
 
   // === Test 6: Console Debug Logs 구조 검증 (토큰 원문 미노출) ===
-  const hasDebugLogFormat = indexHtml.includes('[PeachShot Invite Debug]') &&
-    indexHtml.includes('hasToken:') &&
-    indexHtml.includes('target_email:') &&
-    indexHtml.includes('valid:') &&
-    indexHtml.includes('status:') &&
-    indexHtml.includes('current_auth_email:') &&
-    indexHtml.includes('accept_rpc_called:') &&
-    indexHtml.includes('accept_rpc_result:') &&
-    indexHtml.includes('pending_invite_deleted:');
+  // v171 에서 초대 디버그 로그(이메일·토큰이 콘솔에 보임)를 일부러 없앴다 — 이제는 "그 로그가 없어야" 한다
+  const hasDebugLogFormat = !indexHtml.includes('[PeachShot Invite Debug]') && !indexHtml.includes('current_auth_email:');
   const noRawTokenConsole = !/console\.(log|error|warn)\([^)]*rawToken/i.test(indexHtml);
-  record('TEST 06', '디버그 로그 8개 항목 및 토큰 비노출 검증', hasDebugLogFormat && noRawTokenConsole, '8개 디버그 필드 출력 및 rawToken 보안 검증');
+  record('TEST 06', '초대 디버그 로그 제거 및 토큰 비노출 검증', hasDebugLogFormat && noRawTokenConsole, '이메일·토큰을 콘솔에 찍는 디버그 로그가 없고 rawToken 이 console 에 나가지 않음 (v171)');
 
   console.log('\n=== Security E2E Simulation Summary ===');
   console.log(`Total: ${results.length}, Passed: ${results.filter(r => r.pass).length}, Failed: ${results.filter(r => !r.pass).length}`);
