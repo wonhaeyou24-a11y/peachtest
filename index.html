@@ -22922,7 +22922,9 @@ body{ background:#fff; background-image:none; }
             const lkWrap = document.createElement('div');
             lkWrap.className = 'damage-field';
             lkWrap.style.cssText = 'display:flex; align-items:center; gap:8px; font-size:12px; color:var(--muted);';
-            const lkTxt = document.createElement('span'); lkTxt.style.flex = '1'; lkTxt.textContent = '📋 전차 손상과 이어짐' + (lk ? ' · ' + priorEdLabel(lk) : '');
+            const lkTxt = document.createElement('span'); lkTxt.style.flex = '1'; const _same = lk && (d.measurement || '') === (lk.measurement || '') && (!lk.damageName || d.damageType === lk.damageName) && (d.cause || '') === (lk.cause || '') && (d.repairMethod || '') === (lk.repairMethod || '');
+            lkTxt.textContent = '📋 전차 손상과 이어짐' + (lk ? ' · ' + priorEdLabel(lk) : '') + (lk ? (_same ? ' · 전차값 그대로 (달라진 것만 고치세요)' : ' · 고친 값 있음') : '');
+            if(lk && !_same) lkTxt.style.color = '#b45309';
             const lkBtn = document.createElement('button'); lkBtn.type = 'button'; lkBtn.className = 'ghost'; lkBtn.style.cssText = 'font-size:12px; padding:2px 8px;'; lkBtn.textContent = '연결 해제';
             lkBtn.addEventListener('click', ()=>{ d.existingDamageId = null; d.damageOrigin = 'NEW'; d.changeStatus = ''; logActivity('기존손상 연결', '지점 ' + m.num + ' 손상기록 ↔ 연결 해제'); renderDamageRecords(); saveState(); });
             lkWrap.appendChild(lkTxt); lkWrap.appendChild(lkBtn); rec.appendChild(lkWrap);
@@ -23626,7 +23628,9 @@ body{ background:#fff; background-image:none; }
       // 조회 전용 계정이거나 이미 손상이 있으면 하지 않고, 사진당 한 번만 한다.
       if(freshPhotoIds.has(p.id) && idx === previewSelIdx){
         freshPhotoIds.delete(p.id);
-        if(!p.damages.length && !document.body.classList.contains('viewer-mode')) addDamageBtn.click();
+        // 전차 손상을 보고 미리 찍은 지점은 손상기록이 이미 다른 사진에 있으면(전차값으로 채워져 있음) 또 만들지 않는다 — 한 지점에 사진을 여러 장 찍어도 기록은 하나
+        const _hasPriorRec = !!m.priorId && (m.photos || []).some(op => op !== p && (op.damages || []).length);
+        if(!p.damages.length && !_hasPriorRec && !document.body.classList.contains('viewer-mode')) addDamageBtn.click();
       }
 
       const note = document.createElement('textarea');
