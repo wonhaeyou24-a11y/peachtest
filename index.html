@@ -3706,7 +3706,7 @@ body{ background:#fff; background-image:none; }
   // 빌드 식별자 — service-worker.js 의 CACHE_NAME 과 함께 올린다. 진단로그의
   // "앱 시작" 항목에 찍혀서, 두 기기가 서로 다른 버전을 쓰고 있는지(=한쪽 PWA가
   // 옛 캐시를 물고 있는지) 바로 확인할 수 있다.
-  const PS_BUILD = 'v213';
+  const PS_BUILD = 'v214';
   try{ window.__PS_BUILD = PS_BUILD; }catch(e){}
   try{
     document.addEventListener('DOMContentLoaded', ()=>{
@@ -23285,24 +23285,18 @@ body{ background:#fff; background-image:none; }
             rec.appendChild(otherWrap);
           }
 
+          let _reqInfo = null;
           // v198: 마스터에 없어서 직접 입력한 부위·손상명은 데스크 관리센터의 요청함으로 전달된다 (기록에 표시 한 칸 — 새 표 없음)
           {
             const directPart = !!(usingStandard && d.component && d.damageOrigin !== 'SCENIC' && !partOptions.includes(d.component));
             const directName = d.damageOrigin !== 'SCENIC' && ((d.damageType === '기타' && String(d.damageDetail || '').trim()) || (usingStandard && d.damageType && d.damageType !== '기타' && !stdList.some(x => x.damageType === d.damageType)));
             const _lkEd = d.existingDamageId ? (site.existingDamages || []).find(ed => ed.id === d.existingDamageId) : null;
             const _fromPrior = !!_lkEd && (!d.component || d.component === priorPartOf(_lkEd)) && (!d.damageType || d.damageType === _lkEd.damageName);
-            if((directPart || directName) && !_fromPrior){   // 전차에서 가져온 값 그대로면 요청 대상이 아니라 칸을 차지하지 않는다 (직접 고쳐 입력한 값은 요청)
-              const reqWrap = document.createElement('div');
-              reqWrap.className = 'damage-field';
-              const reqLab = document.createElement('label');
-              reqLab.style.cssText = 'display:flex; align-items:center; gap:8px; font-size:13px; cursor:pointer;';
-              const reqChk = document.createElement('input'); reqChk.type = 'checkbox'; reqChk.checked = d.masterRequest !== false;
-              reqChk.addEventListener('change', ()=>{ d.masterRequest = reqChk.checked; scheduleRecordListRefresh(); saveState(); });
-              reqLab.appendChild(reqChk);
-              reqLab.appendChild(document.createTextNode('📮 마스터 반영 요청 (' + (directPart && directName ? '부위·손상명' : directPart ? '부위' : '손상명') + ')'));
-              reqLab.title = '직접 입력한 값을 데스크 관리센터 요청함으로 보냅니다. 검토 후 손상마스터에 추가되면 다음 발행본부터 선택지로 나옵니다. 규모 칸의 항목·단위도 함께 전달됩니다.';
-              reqWrap.appendChild(reqLab);
-              rec.appendChild(reqWrap);
+            // 직접 입력한 부위·손상명은 기본으로 마스터 반영 요청이 켜진다 — 손상내용 칸을 차지하지 않도록 화면에는 두지 않고,
+            // 끄고 싶을 때만 아래 "필요시 작성" 안(접혀 있음)의 체크로 끈다.
+            if((directPart || directName) && !_fromPrior){
+              if(d.masterRequest === undefined) d.masterRequest = true;
+              _reqInfo = directPart && directName ? '부위·손상명' : directPart ? '부위' : '손상명';
             }
           }
 
@@ -23580,6 +23574,17 @@ body{ background:#fff; background-image:none; }
             fieldsWrap.appendChild(wrap);
           });
           extraDetailsEl.appendChild(fieldsWrap);
+          if(_reqInfo){
+            const reqLab = document.createElement('label');
+            reqLab.className = 'damage-field';
+            reqLab.style.cssText = 'display:flex; align-items:center; gap:8px; font-size:13px; cursor:pointer;';
+            reqLab.title = '직접 입력한 값을 데스크 관리센터 요청함으로 보냅니다. 검토 후 손상마스터에 추가되면 다음 발행본부터 선택지로 나옵니다.';
+            const reqChk = document.createElement('input'); reqChk.type = 'checkbox'; reqChk.checked = d.masterRequest !== false;
+            reqChk.addEventListener('change', ()=>{ d.masterRequest = reqChk.checked; scheduleRecordListRefresh(); saveState(); });
+            reqLab.appendChild(reqChk);
+            reqLab.appendChild(document.createTextNode('📮 마스터 반영 요청 (' + _reqInfo + ')'));
+            extraDetailsEl.appendChild(reqLab);
+          }
 
           const commentWrap = document.createElement('div');
           commentWrap.className = 'damage-field';
