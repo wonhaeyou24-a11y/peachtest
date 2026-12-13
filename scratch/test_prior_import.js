@@ -26,6 +26,7 @@ function skip(src, j) {
   }
   return k;
 }
+function extractConstLine(h) { const i = html.indexOf(h); if (i < 0) throw new Error('없음: ' + h); return html.slice(i, html.indexOf('\n', i)); }
 function extractFn(header) { const i = html.indexOf(header); if (i < 0) throw new Error('없음: ' + header); const j = html.indexOf('{', html.indexOf(')', i)); return html.slice(i, skip(html, j)); }
 function extractConst(header) { const i = html.indexOf(header); if (i < 0) throw new Error('없음: ' + header); const j = html.indexOf('[', i + header.length - 1); return html.slice(i, skip(html, j)) + ';'; }
 
@@ -162,7 +163,7 @@ check('보호 함수(openCapture/addPhoto/commitNewMarker/extractPhotoBlobsFromM
 const ctx2 = { priorPendingLink: null, existingDamages: [], String, Array, Object, Set, Map, parseInt, console,
   seedMeasurementItemsFromText: () => { ctx2.seeded = true; }, currentSiteObj: () => ({ id: 'S' }), logActivity: () => {}, priorShowBanner: () => { ctx2.bannerShown = true; } };
 vm.createContext(ctx2);
-vm.runInContext([extractFn('function priorBaseName('), extractFn('function priorPairZips('), extractFn('function priorSortEds('), extractFn('function priorEdLabel('), extractFn('function priorApplyPendingLink(')].join('\n') +
+vm.runInContext([extractFn('function priorBaseName('), extractFn('function priorPairZips('), extractFn('function priorSortEds('), extractConstLine('const PRIOR_REAL_SECTION_RE'), extractFn('function priorPartOf('), extractFn('function priorSectionOf('), extractFn('function priorEdLabel('), extractFn('function priorMeasForApp('), extractFn('function priorSeedMeasurement('), extractFn('function priorApplyPendingLink(')].join('\n') +
   '\nthis.api = { priorBaseName, priorPairZips, priorSortEds, priorEdLabel, priorApplyPendingLink };', ctx2);
 const a2 = ctx2.api;
 check('파일 이름 짝: _사전자료정리.json ↔ _전차손상사진.zip', a2.priorBaseName('중부선14.51K_하남_절토사면_사전자료정리.json') === a2.priorBaseName('중부선14.51K_하남_절토사면_전차손상사진.zip'));
@@ -176,7 +177,7 @@ const p2 = a2.priorPairZips([{ fileName: 'x.json' }, { fileName: 'y.json' }], [{
 check('JSON 여러 개인데 이름이 안 맞으면 짝을 억지로 만들지 않음', p2.pairs.size === 0 && p2.unpaired.length === 1);
 const sorted = a2.priorSortEds([{ id: 'a', section: '2구간', externalId: '11' }, { id: 'b', section: '1구간', externalId: '8' }, { id: 'c', section: '1구간', externalId: '' }, { id: 'd', section: '1구간', externalId: '3' }, { id: 'e', section: '', externalId: '' }]);
 check('체크리스트 정렬: 구간 → 번호 → 입력 순서, 구간 없는 것은 맨 뒤', sorted.map(x => x.id).join('') === 'dbcae', sorted.map(x => x.id).join(''));
-check('표시 이름: 구간 손상명 (내부 번호는 보이지 않음)', a2.priorEdLabel({ externalId: 'cadqty:F:8:x', section: '1구간', damageName: '산마루측구 퇴적물 집적' }) === '1구간 산마루측구 퇴적물 집적');
+check('표시 이름: 부위 손상명 (내부 번호는 보이지 않고, 구간 칸의 부위 글은 부위로 본다)', a2.priorEdLabel({ externalId: 'cadqty:F:8:x', section: '배면부', damageName: '산마루측구 퇴적물 집적' }) === '배면부 산마루측구 퇴적물 집적' && a2.priorEdLabel({ section: '1구간', part: '전면부', damageName: '균열' }) === '전면부 균열');
 ctx2.existingDamages = [{ id: 'EX1', externalId: '8', section: '1구간', damageName: '산마루측구 퇴적물 집적', measurement: '', cause: '', repairMethod: '배수로청소' }];
 const nd = { id: 'd1', damageOrigin: null, existingDamageId: null, component: '', damageType: '', measurement: '' };
 check('조사 중인 전차손상이 없으면 새 손상기록을 건드리지 않음', a2.priorApplyPendingLink(nd) === false && nd.existingDamageId === null);

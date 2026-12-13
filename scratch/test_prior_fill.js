@@ -29,7 +29,7 @@ app.whenReady().then(async () => {
         projects: [{ id: 'P1', name: '기본 프로젝트', createdAt: now }],
         sites: [{ id: 'S1', name: '시험 옹벽', projectId: 'P1', nextNum: 3, mode: 'image', facilityType: '옹벽', facilityForm: '보강토 옹벽', currentDrawingId: 'D1',
           drawings: [{ id: 'D1', name: '도면', imageSrc: img, calib: { p1: { x: 10, y: 50, m: 0 }, p2: { x: 90, y: 50, m: 80 }, ar: 2 } }],
-          existingDamages: [{ id: 'ED1', damageName: '경계석 이격', part: '배면부', component: '가. 옹벽 전면', section: '1구간', measurement: 'w=63.0mm, L=0.15m', cause: '', repairMethod: '', status: '미확인', photos: [] }],
+          existingDamages: [{ id: 'ED1', damageName: '경계석 이격', component: '가. 옹벽 전면', section: '배면부', measurement: 'w=63.0mm, L=0.15m', cause: '', repairMethod: '', status: '미확인', photos: [] }],
           markers: [{ id: 'M1', num: 1, xPct: 30, yPct: 40, drawingId: 'D1', priorId: 'ED1', createdAt: now, photos: [{ id: 'PH1', photoRef: 'PH1', src: img, note: '', damages: [] }] }] }] };
       await new Promise((res) => { const r = indexedDB.open('point-shot-db'); r.onsuccess = () => { const tx = r.result.transaction('kv', 'readwrite'); tx.objectStore('kv').put(seed, 'point-shot-sites-v1'); tx.oncomplete = res; }; });
       return true; })()`);
@@ -49,7 +49,7 @@ app.whenReady().then(async () => {
     const txt = await js(`(() => { const r = document.querySelector('.damage-record'); return r ? r.innerText : ''; })()`);
     console.log(txt.slice(0, 700));
     const act = await js(`[...document.querySelectorAll('.damage-record .damage-type-btn.active')].map(b => b.textContent)`);
-    check('부위 칩에 전차 부위(배면부)가 선택돼 보인다', act.includes('배면부'), JSON.stringify(act));
+    check('구간 칸에 적혀 온 부위(배면부)가 부위 칩으로 선택돼 보인다', act.includes('배면부'), JSON.stringify(act));
     check('손상명 칩에 전차 손상명(경계석 이격)이 선택돼 보인다', act.includes('경계석 이격'), JSON.stringify(act));
     const vals = await js(`[...document.querySelectorAll('.damage-record input')].filter(i => i.type !== 'checkbox').map(i => i.value)`);
     console.log('VALS', JSON.stringify(vals));

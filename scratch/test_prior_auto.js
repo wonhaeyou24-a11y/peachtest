@@ -21,7 +21,8 @@ function extractFn(header) { const i = html.indexOf(header); if (i < 0) throw ne
 function extractConst(header) { const i = html.indexOf(header); if (i < 0) throw new Error('없음: ' + header); const j = html.indexOf('[', i + header.length - 1); return html.slice(i, skip(html, j)) + ';'; }
 
 
-const fns = ['function calibUsable', 'function priorPositionM', 'function priorXYFromStation', 'function priorNudge', 'function priorSortEds', 'function priorEdLabel', 'function priorAutoPremark', 'function priorApplyPendingLink'].map(h => extractFn(h)).join('\n');
+const PRIOR_REAL_SECTION_RE_SRC = html.slice(html.indexOf('const PRIOR_REAL_SECTION_RE'), html.indexOf('\n', html.indexOf('const PRIOR_REAL_SECTION_RE')));
+const fns = PRIOR_REAL_SECTION_RE_SRC + '\n' + ['function calibUsable', 'function priorPositionM', 'function priorXYFromStation', 'function priorNudge', 'function priorSortEds', 'function priorPartOf', 'function priorSectionOf', 'function priorEdLabel', 'function priorAutoPremark', 'function priorApplyPendingLink'].map(h => extractFn(h)).join('\n');
 const ls = {}; const logs = [];
 const ctx = { console, localStorage: { getItem: k => ls[k] || null, setItem: (k, v) => { ls[k] = v; } }, JSON, Set, Math, Array, String, Number, Object, parseInt, parseFloat, isFinite,
   PRIOR_AUTOPLACED_KEY: 'ps_prior_autoplaced', priorPlaceMode: null, markers: [], existingDamages: [], logActivity: m => logs.push(m), renderMarkers() {}, scheduleRecordListRefresh() {}, saveState() {}, showToast() {},
@@ -48,7 +49,7 @@ check('다시 불러도 중복으로 찍지 않는다', ctx.markers.length === 2
 ctx.markers.length = 0;
 vm.runInContext('priorAutoPremark()', ctx);
 check('사용자가 지운 지점은 다시 찍지 않는다', ctx.markers.length === 0);
-check('표시 이름에 내부 번호(cadqty…)가 없다', vm.runInContext("priorEdLabel(existingDamages[0])", ctx) === '균열');
+check('표시 이름에 내부 번호(cadqty…)가 없다', vm.runInContext("priorEdLabel(existingDamages[0])", ctx) === '배면부 균열');
 ctx.priorPendingLink = { edId: 'A' };
 const d = { component: '', section: '', damageType: '', measurement: '' };
 vm.runInContext('priorApplyPendingLink', ctx)(d);
