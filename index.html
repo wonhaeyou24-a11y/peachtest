@@ -3706,7 +3706,7 @@ body{ background:#fff; background-image:none; }
   // 빌드 식별자 — service-worker.js 의 CACHE_NAME 과 함께 올린다. 진단로그의
   // "앱 시작" 항목에 찍혀서, 두 기기가 서로 다른 버전을 쓰고 있는지(=한쪽 PWA가
   // 옛 캐시를 물고 있는지) 바로 확인할 수 있다.
-  const PS_BUILD = 'v215';
+  const PS_BUILD = 'v216';
   try{ window.__PS_BUILD = PS_BUILD; }catch(e){}
   try{
     document.addEventListener('DOMContentLoaded', ()=>{
@@ -27411,6 +27411,132 @@ body{ background:#fff; background-image:none; }
     last[key] = now;
   }, true);
 })();
+})();
+</script>
+
+<!-- ===== 아이콘: 화면에 그려진 이모지를 정식 앱 같은 선 아이콘으로 바꾼다 (v216) ===== -->
+<svg id="psiSprite" width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+<symbol id="psi-pin" viewBox="0 0 24 24"><path d="M20 10c0 6-8 12-8 12S4 16 4 10a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/></symbol>
+<symbol id="psi-list" viewBox="0 0 24 24"><rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2M12 11h4M12 16h4M8 11h.01M8 16h.01"/></symbol>
+<symbol id="psi-folder" viewBox="0 0 24 24"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.7-.9L9.6 3.9A2 2 0 0 0 7.9 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></symbol>
+<symbol id="psi-building" viewBox="0 0 24 24"><rect x="4" y="2" width="16" height="20" rx="2"/><path d="M9 22v-4h6v4M8 6h.01M12 6h.01M16 6h.01M8 10h.01M12 10h.01M16 10h.01M8 14h.01M12 14h.01M16 14h.01"/></symbol>
+<symbol id="psi-zap" viewBox="0 0 24 24"><path d="M13 2 3 14h9l-1 8 10-12h-9l1-8z"/></symbol>
+<symbol id="psi-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></symbol>
+<symbol id="psi-chart" viewBox="0 0 24 24"><path d="M3 3v18h18M18 17V9M13 17V5M8 17v-3"/></symbol>
+<symbol id="psi-ruler" viewBox="0 0 24 24"><path d="M21.3 15.3a2.4 2.4 0 0 1 0 3.4l-2.6 2.6a2.4 2.4 0 0 1-3.4 0L2.7 8.7a2.4 2.4 0 0 1 0-3.4l2.6-2.6a2.4 2.4 0 0 1 3.4 0ZM14.5 12.5l2-2M11.5 9.5l2-2M8.5 6.5l2-2M17.5 15.5l2-2"/></symbol>
+<symbol id="psi-refresh" viewBox="0 0 24 24"><path d="M3 12a9 9 0 0 1 9-9 9.8 9.8 0 0 1 6.7 2.7L21 8M21 3v5h-5M21 12a9 9 0 0 1-9 9 9.8 9.8 0 0 1-6.7-2.7L3 16M8 16H3v5"/></symbol>
+<symbol id="psi-camera" viewBox="0 0 24 24"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3z"/><circle cx="12" cy="13" r="3"/></symbol>
+<symbol id="psi-map" viewBox="0 0 24 24"><path d="M3 6l6-3 6 3 6-3v15l-6 3-6-3-6 3zM9 3v15M15 6v15"/></symbol>
+<symbol id="psi-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M2 12h20M12 2a15 15 0 0 1 0 20 15 15 0 0 1 0-20z"/></symbol>
+<symbol id="psi-download" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/></symbol>
+<symbol id="psi-upload" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M17 8l-5-5-5 5M12 3v12"/></symbol>
+<symbol id="psi-pencil" viewBox="0 0 24 24"><path d="M17 3a2.8 2.8 0 0 1 4 4L7.5 20.5 2 22l1.5-5.5z"/></symbol>
+<symbol id="psi-trash" viewBox="0 0 24 24"><path d="M3 6h18M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></symbol>
+<symbol id="psi-package" viewBox="0 0 24 24"><path d="M7.5 4.3l9 5.2M21 8v8a2 2 0 0 1-1 1.7l-7 4a2 2 0 0 1-2 0l-7-4A2 2 0 0 1 3 16V8a2 2 0 0 1 1-1.7l7-4a2 2 0 0 1 2 0l7 4A2 2 0 0 1 21 8zM3.3 7l8.7 5 8.7-5M12 22V12"/></symbol>
+<symbol id="psi-file" viewBox="0 0 24 24"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7zM14 2v4a2 2 0 0 0 2 2h4M10 9H8M16 13H8M16 17H8"/></symbol>
+<symbol id="psi-save" viewBox="0 0 24 24"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2zM17 21v-8H7v8M7 3v5h8"/></symbol>
+<symbol id="psi-book" viewBox="0 0 24 24"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/></symbol>
+<symbol id="psi-users" viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M22 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8"/><circle cx="9" cy="7" r="4"/></symbol>
+<symbol id="psi-user" viewBox="0 0 24 24"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></symbol>
+<symbol id="psi-mic" viewBox="0 0 24 24"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M19 10v1a7 7 0 0 1-14 0v-1M12 18v4"/></symbol>
+<symbol id="psi-stop" viewBox="0 0 24 24"><path d="M7.9 2h8.2L22 7.9v8.2L16.1 22H7.9L2 16.1V7.9zM15 9l-6 6M9 9l6 6"/></symbol>
+<symbol id="psi-star" viewBox="0 0 24 24"><path d="M12 2l3.1 6.3 6.9 1-5 4.8 1.2 6.9-6.2-3.2-6.2 3.2L7 14.1 2 9.3l6.9-1z"/></symbol>
+<symbol id="psi-battery" viewBox="0 0 24 24"><rect x="2" y="7" width="16" height="10" rx="2"/><path d="M22 11v2"/></symbol>
+<symbol id="psi-target" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="3"/><path d="M22 12h-3M5 12H2M12 5V2M12 22v-3"/></symbol>
+<symbol id="psi-alert" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 8v4M12 16h.01"/></symbol>
+<symbol id="psi-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></symbol>
+<symbol id="psi-plug" viewBox="0 0 24 24"><path d="M12 22v-5M9 8V2M15 8V2M18 8v5a6 6 0 0 1-12 0V8z"/></symbol>
+<symbol id="psi-mail" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="M22 7l-10 6L2 7"/></symbol>
+<symbol id="psi-link" viewBox="0 0 24 24"><path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/></symbol>
+<symbol id="psi-wrench" viewBox="0 0 24 24"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.8-3.8a6 6 0 0 1-7.9 7.9l-6.9 6.9a2.1 2.1 0 0 1-3-3l6.9-6.9a6 6 0 0 1 7.9-7.9z"/></symbol>
+<symbol id="psi-pushpin" viewBox="0 0 24 24"><path d="M12 17v5M9 10.8a2 2 0 0 1-1.1 1.8l-1.8.9A2 2 0 0 0 5 15.2V17h14v-1.8a2 2 0 0 0-1.1-1.8l-1.8-.9a2 2 0 0 1-1.1-1.8V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/></symbol>
+<symbol id="psi-filter" viewBox="0 0 24 24"><path d="M22 3H2l8 9.5V19l4 2v-8.5z"/></symbol>
+<symbol id="psi-phone" viewBox="0 0 24 24"><rect x="5" y="2" width="14" height="20" rx="2"/><path d="M12 18h.01"/></symbol>
+<symbol id="psi-activity" viewBox="0 0 24 24"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></symbol>
+<symbol id="psi-clip" viewBox="0 0 24 24"><path d="M21.4 11l-9.2 9.2a6 6 0 0 1-8.5-8.5l9.2-9.2a4 4 0 0 1 5.7 5.7l-9.2 9.2a2 2 0 0 1-2.8-2.8l8.5-8.5"/></symbol>
+<symbol id="psi-image" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="M21 15l-3.1-3.1a2 2 0 0 0-2.8 0L6 21"/></symbol>
+<symbol id="psi-eraser" viewBox="0 0 24 24"><path d="M7 21l-4.3-4.3a1 1 0 0 1 0-1.4l9.6-9.6a1 1 0 0 1 1.4 0l5.6 5.6a1 1 0 0 1 0 1.4L13 21M22 21H7M5 11l9 9"/></symbol>
+<symbol id="psi-archive" viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="5" rx="1"/><path d="M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8M10 12h4"/></symbol>
+<symbol id="psi-lifebuoy" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="4"/><path d="M4.9 4.9l4.3 4.3M14.8 14.8l4.3 4.3M14.8 9.2l4.3-4.3M4.9 19.1l4.3-4.3"/></symbol>
+<symbol id="psi-hand" viewBox="0 0 24 24"><path d="M18 11V6a2 2 0 0 0-4 0M14 10V4a2 2 0 0 0-4 0v2M10 10.5V6a2 2 0 0 0-4 0v8M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.9-5.9-2.4L3.4 16a2 2 0 0 1 3.2-2.4L8 15"/></symbol>
+<symbol id="psi-right" viewBox="0 0 24 24"><path d="M5 12h14M12 5l7 7-7 7"/></symbol>
+<symbol id="psi-down" viewBox="0 0 24 24"><path d="M12 5v14M19 12l-7 7-7-7"/></symbol>
+<symbol id="psi-updown" viewBox="0 0 24 24"><path d="M21 16l-4 4-4-4M17 20V4M3 8l4-4 4 4M7 4v16"/></symbol>
+<symbol id="psi-bulb" viewBox="0 0 24 24"><path d="M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5M9 18h6M10 22h4"/></symbol>
+<symbol id="psi-cloud" viewBox="0 0 24 24"><path d="M17.5 19H9a7 7 0 1 1 6.7-9h1.8a4.5 4.5 0 1 1 0 9z"/></symbol>
+<symbol id="psi-warn" viewBox="0 0 24 24"><path d="M21.7 18l-8-14a2 2 0 0 0-3.5 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.7-3zM12 9v4M12 17h.01"/></symbol>
+<symbol id="psi-ok" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M9 12l2 2 4-4"/></symbol>
+<symbol id="psi-no" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M15 9l-6 6M9 9l6 6"/></symbol>
+<symbol id="psi-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/></symbol>
+<symbol id="psi-dot" viewBox="0 0 24 24"><circle cx="12" cy="12" r="6" fill="currentColor" stroke="none"/></symbol>
+</svg>
+<style>
+  svg.psi{ width:1.15em; height:1.15em; vertical-align:-0.2em; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; flex:none; }
+  svg.psi.psi-c-g{ color:#2e9e5b; } svg.psi.psi-c-y{ color:#e0a800; } svg.psi.psi-c-o{ color:#e8731a; } svg.psi.psi-c-r{ color:#d64545; } svg.psi.psi-c-b{ color:#3b6fd6; } svg.psi.psi-c-w{ color:#aab0b6; }
+  svg.psi.psi-dotc{ width:.8em; height:.8em; vertical-align:-0.05em; }
+</style>
+<script>
+/* 화면의 이모지 글자를 아이콘(SVG)으로 바꾼다. 글자를 읽는 코드·입력칸·보고서 출력 문자열은 건드리지 않고 화면에 그려진 글만 바꾼다. */
+(function(){
+  const MAP = {
+    '\u{1F4CB}':'list','\u{1F4CD}':'pin','\u{1F4C1}':'folder','\u{1F5C2}':'folder','\u{1F3E2}':'building','\u{1F3D7}':'building','\u26A1':'zap',
+    '\u{1F50D}':'search','\u{1F50E}':'search','\u{1F4CA}':'chart','\u{1F4CF}':'ruler','\u{1F504}':'refresh','\u{1F4F7}':'camera','\u{1F5FA}':'map',
+    '\u{1F6F0}':'globe','\u{1F310}':'globe','\u{1F4E5}':'download','\u{1F4E4}':'upload','\u270F':'pencil','\u270E':'pencil','\u{1F4DD}':'pencil',
+    '\u{1F5D1}':'trash','\u{1F4E6}':'package','\u{1F4C4}':'file','\u{1F4D1}':'file','\u{1F4BE}':'save','\u{1F4DA}':'book','\u{1F465}':'users',
+    '\u{1F464}':'user','\u{1F3A4}':'mic','\u{1F6D1}':'stop','\u2B50':'star','\u{1F50B}':'battery','\u{1F3AF}':'target','\u2757':'alert',
+    '\u{1F550}':'clock','\u{1F50C}':'plug','\u2709':'mail','\u{1F4EE}':'mail','\u{1F4E8}':'mail','\u{1F517}':'link','\u{1F6E0}':'wrench','\u{1F527}':'wrench',
+    '\u{1F4CC}':'pushpin','\u{1F53D}':'filter','\u{1F4F1}':'phone','\u{1FA7A}':'activity','\u{1F4CE}':'clip','\u{1F5BC}':'image','\u{1F9F9}':'eraser',
+    '\u{1F5C4}':'archive','\u{1F6DF}':'lifebuoy','\u270B':'hand','\u{1F449}':'right','\u2B07':'down','\u2195':'updown','\u{1F4A1}':'bulb','\u2601':'cloud',
+    '\u26A0':'warn','\u2705':'ok','\u274C':'no','\u{1F7E2}':'dot:g','\u{1F7E1}':'dot:y','\u{1F7E0}':'dot:o','\u{1F534}':'dot:r','\u{1F535}':'dot:b','\u26AA':'dot:w',
+    '\u2139':'info','\u{1F389}':'','\u{1F44B}':''
+  };
+  const RX = new RegExp('(' + Object.keys(MAP).map(k => k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|') + ')\\uFE0F?', 'gu');
+  const SKIP = /^(SCRIPT|STYLE|TEXTAREA|INPUT|SELECT|OPTION|TITLE|NOSCRIPT|CANVAS|svg|SVG|CODE|PRE)$/;
+  const NS = 'http://www.w3.org/2000/svg';
+  function mk(spec){
+    const parts = spec.split(':'), s = document.createElementNS(NS, 'svg');
+    s.setAttribute('class', 'psi' + (parts[1] ? ' psi-dotc psi-c-' + parts[1] : '')); s.setAttribute('aria-hidden', 'true');
+    const u = document.createElementNS(NS, 'use'); u.setAttribute('href', '#psi-' + parts[0]); s.appendChild(u); return s;
+  }
+  function okParent(p){
+    for (let e = p; e && e.nodeType === 1; e = e.parentNode){ if (SKIP.test(e.nodeName) || e.isContentEditable || (e.hasAttribute && e.hasAttribute('data-noicon'))) return false; }
+    return true;
+  }
+  function fixText(t){
+    const txt = t.nodeValue; if (!txt) return; RX.lastIndex = 0; if (!RX.test(txt)) return;
+    const p = t.parentNode; if (!p || !okParent(p)) return;
+    RX.lastIndex = 0; const frag = document.createDocumentFragment(); let last = 0, m;
+    while ((m = RX.exec(txt))){
+      if (m.index > last) frag.appendChild(document.createTextNode(txt.slice(last, m.index)));
+      const spec = MAP[m[1]]; if (spec) frag.appendChild(mk(spec));
+      last = m.index + m[0].length;
+      if (!spec && txt[last] === ' ') last++;   // 지운 이모지 뒤 공백도 함께
+    }
+    if (last < txt.length) frag.appendChild(document.createTextNode(txt.slice(last)));
+    p.replaceChild(frag, t);
+  }
+  function fixTree(n){
+    if (!n) return;
+    if (n.nodeType === 3){ fixText(n); return; }
+    if (n.nodeType !== 1 || SKIP.test(n.nodeName)) return;
+    const w = document.createTreeWalker(n, NodeFilter.SHOW_TEXT, { acceptNode: x => { const p = x.parentNode; return p && SKIP.test(p.nodeName) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT; } });
+    const list = []; while (w.nextNode()) list.push(w.currentNode);
+    list.forEach(fixText);
+  }
+  let pend = new Set(), sched = false;
+  function flush(){ sched = false; const a = pend; pend = new Set(); a.forEach(n => { if (n.isConnected) fixTree(n); }); }
+  function queue(n){ pend.add(n); if (!sched){ sched = true; setTimeout(flush, 16); } }
+  function start(){
+    fixTree(document.body);
+    new MutationObserver(recs => {
+      for (const r of recs){
+        if (r.type === 'characterData') queue(r.target);
+        else r.addedNodes.forEach(n => { if (n.nodeType === 3 || (n.nodeType === 1 && n.nodeName !== 'svg')) queue(n); });
+      }
+    }).observe(document.body, { childList: true, subtree: true, characterData: true });
+  }
+  window.psIconize = fixTree;
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
 })();
 </script>
 
