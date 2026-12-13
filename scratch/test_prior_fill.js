@@ -30,7 +30,7 @@ app.whenReady().then(async () => {
         sites: [{ id: 'S1', name: '시험 옹벽', projectId: 'P1', nextNum: 3, mode: 'image', facilityType: '옹벽', facilityForm: '보강토 옹벽', currentDrawingId: 'D1',
           drawings: [{ id: 'D1', name: '도면', imageSrc: img, calib: { p1: { x: 10, y: 50, m: 0 }, p2: { x: 90, y: 50, m: 80 }, ar: 2 } }],
           existingDamages: [{ id: 'ED1', damageName: '경계석 이격', component: '가. 옹벽 전면', section: '배면부', measurement: 'w=63.0mm, L=0.15m', cause: '', repairMethod: '', status: '미확인', photos: [] }],
-          markers: [{ id: 'M1', num: 1, xPct: 30, yPct: 40, drawingId: 'D1', priorId: 'ED1', createdAt: now, photos: [{ id: 'PH1', photoRef: 'PH1', src: img, note: '', damages: [] }] }] }] };
+          markers: [{ id: 'M1', num: 1, xPct: 30, yPct: 40, drawingId: 'D1', priorId: 'ED1', lat: 37.5, lng: 127.0, locationSource: 'device-gps', createdAt: now, photos: [{ id: 'PH1', photoRef: 'PH1', src: img, note: '', damages: [] }] }] }] };
       await new Promise((res) => { const r = indexedDB.open('point-shot-db'); r.onsuccess = () => { const tx = r.result.transaction('kv', 'readwrite'); tx.objectStore('kv').put(seed, 'point-shot-sites-v1'); tx.oncomplete = res; }; });
       return true; })()`);
     w.destroy(); await sleep(400);
@@ -56,6 +56,11 @@ app.whenReady().then(async () => {
     check('규모가 전차값으로 칸에 들어간다 (폭 63 · 길이 0.15)', vals.includes('63.0') && vals.includes('0.15'), JSON.stringify(vals));
     check('마스터 반영 요청 상자가 나오지 않는다', !/마스터 반영 요청/.test(txt));
     check('전차 연결 줄이 한 줄로 짧다', /전차 연결 · 전차값 그대로/.test(txt) && !/달라진 것만/.test(txt));
+    await js(`(() => { const b = document.querySelector('.thumb-delete'); if (b) b.click(); return true; })()`);
+    await sleep(1000);
+    const saved = await js(`new Promise((res) => { const r = indexedDB.open('point-shot-db'); r.onsuccess = () => { const q = r.result.transaction('kv').objectStore('kv').get('point-shot-sites-v1'); q.onsuccess = () => { const v = q.result; const ms = ((v.sites || [])[0] || {}).markers || []; res(JSON.stringify(ms.map(m => [m.id, m.lat, (m.photos || []).length, m.priorId]))); }; }; })`);
+    console.log('SAVED', saved);
+    check('전차 지점의 사진을 지우면 지점·전차 연결은 남고 지도 좌표만 비워진다', /\["M1",null,0,"ED1"\]/.test(saved), saved);
   } catch (e) { console.log('[FAIL] 예외', e.stack || e); fail++; }
   console.log(fail ? `\n실패 ${fail}건` : '\n모두 통과');
   app.exit(fail ? 1 : 0);

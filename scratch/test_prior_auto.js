@@ -22,7 +22,7 @@ function extractConst(header) { const i = html.indexOf(header); if (i < 0) throw
 
 
 const PRIOR_REAL_SECTION_RE_SRC = html.slice(html.indexOf('const PRIOR_REAL_SECTION_RE'), html.indexOf('\n', html.indexOf('const PRIOR_REAL_SECTION_RE')));
-const fns = PRIOR_REAL_SECTION_RE_SRC + '\n' + ['function calibUsable', 'function priorPositionM', 'function priorXYFromStation', 'function priorNudge', 'function priorSortEds', 'function priorPartOf', 'function priorSectionOf', 'function priorEdLabel', 'function priorAutoPremark', 'function priorApplyPendingLink'].map(h => extractFn(h)).join('\n');
+const fns = PRIOR_REAL_SECTION_RE_SRC + '\n' + ['function calibUsable', 'function priorPositionM', 'function priorXYFromStation', 'function priorNudge', 'function priorSortEds', 'function priorPartOf', 'function priorSectionOf', 'function priorEdLabel', 'function priorAutoPremark', 'function priorClearAutoGeo', 'function priorApplyPendingLink'].map(h => extractFn(h)).join('\n');
 const ls = {}; const logs = [];
 const ctx = { console, localStorage: { getItem: k => ls[k] || null, setItem: (k, v) => { ls[k] = v; } }, JSON, Set, Math, Array, String, Number, Object, parseInt, parseFloat, isFinite,
   PRIOR_AUTOPLACED_KEY: 'ps_prior_autoplaced', priorPlaceMode: null, markers: [], existingDamages: [], logActivity: m => logs.push(m), renderMarkers() {}, scheduleRecordListRefresh() {}, saveState() {}, showToast() {},
@@ -54,4 +54,16 @@ ctx.priorPendingLink = { edId: 'A' };
 const d = { component: '', section: '', damageType: '', measurement: '' };
 vm.runInContext('priorApplyPendingLink', ctx)(d);
 check('전차를 잇는 손상기록에 부위·손상명이 채워진다 (배면부·균열)', d.component === '배면부' && d.damageType === '균열' && d.damageOrigin === 'EXISTING', JSON.stringify(d));
+const g1 = { num: 1, priorId: 'A', photos: [], lat: 37.5, lng: 127, gps: { a: 1 }, locationSource: 'device-gps' };
+ctx.g1 = g1; vm.runInContext('priorClearAutoGeo(g1)', ctx);
+check('전차 미리 찍은 지점의 마지막 사진을 지우면 자동 연계된 지도 좌표가 비워진다', g1.lat === null && g1.lng === null && g1.locationSource === 'manual');
+const g2 = { num: 2, priorId: 'A', photos: [{}], lat: 37.5, lng: 127, locationSource: 'device-gps' };
+ctx.g2 = g2; vm.runInContext('priorClearAutoGeo(g2)', ctx);
+check('사진이 남아 있으면 좌표를 비우지 않는다', g2.lat === 37.5);
+const g3 = { num: 3, priorId: 'A', photos: [], lat: 37.5, lng: 127, locationSource: 'manual' };
+ctx.g3 = g3; vm.runInContext('priorClearAutoGeo(g3)', ctx);
+check('사용자가 직접 정한 좌표(manual)는 비우지 않는다', g3.lat === 37.5);
+const g4 = { num: 4, photos: [], lat: 37.5, lng: 127, locationSource: 'device-gps' };
+ctx.g4 = g4; vm.runInContext('priorClearAutoGeo(g4)', ctx);
+check('전차 지점이 아닌 일반 지점은 건드리지 않는다', g4.lat === 37.5);
 console.log(fail ? `\n실패 ${fail}건` : '\n전부 통과'); process.exit(fail ? 1 : 0);
