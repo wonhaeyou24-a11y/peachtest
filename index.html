@@ -2767,7 +2767,7 @@ body{ background:#fff; background-image:none; }
         <button class="ghost icon-btn" id="btnToggleLogTable" title="표로 보기 (사진 포함 · 보고서 참고자료용)" style="padding:2px 7px; font-size:12px; display:none;">▦ 표로</button>
         <button class="ghost icon-btn" id="btnCopyAllLog" title="목록 전체를 표 형식(탭 구분)으로 복사 — 엑셀·워드에 바로 붙여넣기" style="padding:2px 7px; font-size:12px; display:none;">📋 전체 복사</button>
         <button class="ghost icon-btn" id="btnPriorSurvey" title="전차 손상 체크리스트 — 전차 사진을 보면서 조사" style="padding:2px 7px; font-size:12px; display:none;">📋 전차손상</button>
-        <button class="ghost icon-btn" id="btnPriorPending" title="전차 손상을 보고 미리 찍은 지점 중 아직 조사하지 않은 것만 목록에 보기" style="padding:2px 7px; font-size:12px; display:none;">📍 미조사</button>
+        <button class="ghost icon-btn" id="btnPriorPending" title="미조사 — 전차 손상을 보고 미리 찍은 지점 중 아직 조사하지 않은 것만 목록에 보기" style="padding:2px 7px; font-size:12px; display:none;">📍 미조사</button>
         <button class="ghost icon-btn" id="btnToggleWorklist" title="보고서 작업목록" style="padding:2px 7px; font-size:12px; display:none;">📑 작업목록</button>
         <button class="ghost icon-btn" id="btnToggleInspector" title="Inspector 접기/펼치기" style="padding:2px 7px; font-size:12px; display:none;">▶</button>
       </span>
@@ -3706,7 +3706,7 @@ body{ background:#fff; background-image:none; }
   // 빌드 식별자 — service-worker.js 의 CACHE_NAME 과 함께 올린다. 진단로그의
   // "앱 시작" 항목에 찍혀서, 두 기기가 서로 다른 버전을 쓰고 있는지(=한쪽 PWA가
   // 옛 캐시를 물고 있는지) 바로 확인할 수 있다.
-  const PS_BUILD = 'v210';
+  const PS_BUILD = 'v211';
   try{ window.__PS_BUILD = PS_BUILD; }catch(e){}
   try{
     document.addEventListener('DOMContentLoaded', ()=>{
@@ -16784,7 +16784,7 @@ body{ background:#fff; background-image:none; }
             if(d.damageOrigin === 'NEW') newDamageCount++;
             else if(d.damageOrigin === 'EXISTING') existingLinkedCount++;
             else unclassifiedDamageCount++;
-            if(d.damageOrigin === 'EXISTING' && d.existingDamageId && (!d.changeStatus || d.changeStatus === '미확인')) needsReviewCount++;
+            // 전차 변화상태는 이제 손상기록에서 고르지 않는다(내보낼 때 규모 증감으로 자동 계산) — 확인 대상에서 뺀다
           });
         });
       });
@@ -18257,7 +18257,7 @@ body{ background:#fff; background-image:none; }
     return map;
   }
   function priorEdLabel(ed){
-    return [ed.externalId ? '[' + ed.externalId + ']' : '', ed.section, ed.damageName || '(손상명 없음)'].filter(Boolean).join(' ');
+    return [ed.section, ed.damageName || '(손상명 없음)'].filter(Boolean).join(' ');   // 내부 번호(cadqty…·prevdmg…)는 화면에 보일 필요가 없어 뺀다
   }
   // ---- 사진 크게 보기 ----
   let priorViewer = { ed: null, idx: 0 };
@@ -18322,7 +18322,16 @@ body{ background:#fff; background-image:none; }
     if(!ed){ priorPendingLink = null; priorShowBanner(); return false; }
     d.damageOrigin = 'EXISTING';
     d.existingDamageId = ed.id;
-    if(ed.component) d.component = ed.component;
+    // 부위: 전차의 부위(배면부 등)를 이 시설물의 부위 선택지와 맞춰 채운다 (맞는 선택지가 없으면 글 그대로)
+    try{
+      const site0 = currentSiteObj();
+      const std0 = site0 ? resolveDamageStandard(site0.facilityType, site0.facilityForm) : null;
+      const opts0 = (std0 && std0.length) ? Array.from(new Set(std0.map(x => x.component).filter(Boolean))) : null;
+      const norm0 = s => String(s || '').replace(/[\s·・\-]/g, '');
+      const want0 = norm0(ed.part || ed.component);
+      const hit0 = opts0 ? (opts0.find(o => norm0(o) === want0) || opts0.find(o => want0 && (norm0(o).indexOf(want0) >= 0 || want0.indexOf(norm0(o)) >= 0)) || '') : String(ed.part || '').trim();
+      if(hit0) d.component = hit0;
+    }catch(e){ if(ed.component) d.component = ed.component; }
     if(ed.section) d.section = ed.section;
     if(ed.damageName) d.damageType = ed.damageName;
     if(ed.measurement) d.measurement = ed.measurement;
@@ -18559,6 +18568,44 @@ body{ background:#fff; background-image:none; }
       alert('지점 ' + ok.length + '개를 미리 찍었습니다.\n위치가 다르면 지점을 끌어서 옮기세요.');
     });
   }
+  // 자동 미리 찍기: 도면이 열려 있고 전차 손상의 도면 좌표(데스크가 올린 것) 또는 위치(m)+눈금이 있으면 묻지 않고 지점으로 찍는다.
+  // 한 번 찍은 전차 손상은 기록해 두어, 사용자가 그 지점을 지워도 다시 찍지 않는다.
+  const PRIOR_AUTOPLACED_KEY = 'ps_prior_autoplaced';
+  function priorAutoPremark(){
+    try{
+      if(priorPlaceMode || typeof currentSiteObj !== 'function') return;
+      const site = currentSiteObj(), dr = currentDrawingObj();
+      if(!site || !dr || needsReopenConfirm()) return;
+      const all = (existingDamages || []).filter(d => d && !d.isDeleted);
+      if(!all.length) return;
+      let done; try{ done = new Set(JSON.parse(localStorage.getItem(PRIOR_AUTOPLACED_KEY) || '[]')); }catch(e){ done = new Set(); }
+      const links = priorLinkMap();
+      const placed = new Set((markers || []).map(m => m && m.priorId).filter(Boolean));
+      const ok = [];
+      priorSortEds(all.filter(d => !done.has(d.id) && !links.has(d.id) && !placed.has(d.id) && (!d.status || d.status === '미확인'))).forEach(ed => {
+        if(ed.drawingId === dr.id && typeof ed.xPct === 'number' && typeof ed.yPct === 'number'){ ok.push({ ed, xy: { xPct: ed.xPct, yPct: ed.yPct, t: ed.xPct / 100, fromDesk: true } }); return; }
+        if(ed.drawingId && ed.drawingId !== dr.id) return;   // 다른 도면에 찍을 손상
+        if(!calibUsable(dr.calib)) return;
+        const m = priorPositionM(ed.drawingPosition); if(m == null) return;
+        const xy = priorXYFromStation(dr.calib, m); if(xy) ok.push({ ed, xy });
+      });
+      if(!ok.length) return;
+      const taken = (markers || []).filter(m => m && m.xPct != null && m.drawingId === dr.id).map(m => [m.xPct, m.yPct]);
+      ok.sort((a, b) => a.xy.t - b.xy.t).forEach(({ ed, xy }) => {
+        const nz = xy.fromDesk ? { xPct: xy.xPct, yPct: xy.yPct } : priorNudge(xy.xPct, xy.yPct, taken); taken.push([nz.xPct, nz.yPct]);
+        const mk = newMarkerBase({ xPct: Math.round(nz.xPct * 1000) / 1000, yPct: Math.round(nz.yPct * 1000) / 1000, drawingId: dr.id }, 'manual');
+        mk.priorId = ed.id;
+        markers.push(mk);
+        done.add(ed.id);
+      });
+      try{ localStorage.setItem(PRIOR_AUTOPLACED_KEY, JSON.stringify(Array.from(done))); }catch(e){}
+      logActivity('전차손상 지점 미리 찍기', ok.length + '건 · ' + (dr.name || '도면') + ' (자동)');
+      try{ renderMarkers(); }catch(e){}
+      try{ scheduleRecordListRefresh(); }catch(e){}
+      saveState();
+      try{ if(typeof showToast === 'function') showToast('전차 손상 ' + ok.length + '곳을 도면에 찍어 두었습니다. 위치가 다르면 끌어서 옮기세요.'); }catch(e){}
+    }catch(e){ console.warn('전차 자동 미리 찍기 실패', e); }
+  }
   function renderPriorSurvey(){
     if(priorSurveyDetailId) return renderPriorSurveyDetail();
     const site = currentSiteObj();
@@ -18629,7 +18676,7 @@ body{ background:#fff; background-image:none; }
     const esc = escapeHtml;
     document.getElementById('priorSurveyTitle').textContent = priorEdLabel(ed);
     const linked = priorLinkMap().get(ed.id);
-    const rows = [['구간', ed.section], ['위치', ed.drawingPosition], ['구성요소', ed.component], ['규모', ed.measurement], ['원인', ed.cause], ['전차 보수·보강방안', ed.repairMethod], ['출처', ed.sourceRef]]
+    const rows = [['구간', ed.section], ['위치', ed.drawingPosition], ['구성요소', ed.component], ['규모', ed.measurement], ['원인', ed.cause], ['전차 보수·보강방안', ed.repairMethod]]
       .filter(r => r[1]).map(r => '<div style="display:flex; gap:8px; font-size:13px; padding:2px 0;"><span style="flex:0 0 92px; color:var(--muted);">' + esc(r[0]) + '</span><span>' + esc(r[1]) + '</span></div>').join('');
     priorSurveyBody.innerHTML =
       '<button type="button" class="ghost" id="priorBack" style="margin-bottom:8px;">◀ 목록</button>' +
@@ -18679,15 +18726,17 @@ body{ background:#fff; background-image:none; }
     if(!eds.length){ btn.style.display = 'none'; return; }
     const links = priorLinkMap();
     const todo = eds.filter(d => !links.has(d.id) && (!d.status || d.status === '미확인')).length;
-    btn.textContent = '📋 전차손상 ' + (todo ? todo + '건 남음' : '모두 확인');
+    btn.textContent = '📋 전차 ' + (todo ? todo : '✓');
+    btn.title = '전차 손상 체크리스트 — ' + (todo ? todo + '건 남음' : '모두 확인') + ' (전차 사진을 보면서 조사)';
     btn.style.display = '';
+    priorAutoPremark();
     // 미리 찍은 지점 중 아직 조사 안 한 건수 — 눌러서 그것만 목록에 본다 (없으면 숨기고 필터도 끈다)
     const pb = document.getElementById('btnPriorPending');
     if(pb){
       const pend = (markers || []).filter(priorPendingEd).length;
       if(!pend && logFilterPrior){ logFilterPrior = false; try{ renderLog(); }catch(e){} }
       pb.style.display = pend ? '' : 'none';
-      pb.textContent = '📍 미조사 ' + pend + (logFilterPrior ? ' ✓' : '');
+      pb.textContent = '📍 ' + pend + (logFilterPrior ? ' ✓' : '');
       pb.classList.toggle('active', logFilterPrior);
     }
   }
@@ -22867,7 +22916,18 @@ body{ background:#fff; background-image:none; }
           // 조사자는 금회 조사로 실제 달라진 부분만 고쳐 쓰면 된다. ExistingDamage
           // 원본(site.existingDamages)은 여기서 전혀 수정하지 않는다 — 복사만 해올 뿐,
           // 나중에 "기존 vs 현재" 비교는 이번 조사 손상기록 쪽 값을 기준으로 한다.
-          if(d.damageOrigin === 'EXISTING' || (site.existingDamages || []).some(ed => !ed.isDeleted)){
+          if(d.damageOrigin === 'EXISTING' && d.existingDamageId){
+            // 전차 손상과 이어진 기록: 선택·비교 창 없이 한 줄만. 내용(부위·손상명·규모)은 이미 전차 값으로 채워져 있으니 달라진 값만 고친다.
+            const lk = (site.existingDamages || []).find(ed => ed.id === d.existingDamageId && !ed.isDeleted);
+            const lkWrap = document.createElement('div');
+            lkWrap.className = 'damage-field';
+            lkWrap.style.cssText = 'display:flex; align-items:center; gap:8px; font-size:12px; color:var(--muted);';
+            const lkTxt = document.createElement('span'); lkTxt.style.flex = '1'; lkTxt.textContent = '📋 전차 손상과 이어짐' + (lk ? ' · ' + priorEdLabel(lk) : '');
+            const lkBtn = document.createElement('button'); lkBtn.type = 'button'; lkBtn.className = 'ghost'; lkBtn.style.cssText = 'font-size:12px; padding:2px 8px;'; lkBtn.textContent = '연결 해제';
+            lkBtn.addEventListener('click', ()=>{ d.existingDamageId = null; d.damageOrigin = 'NEW'; d.changeStatus = ''; logActivity('기존손상 연결', '지점 ' + m.num + ' 손상기록 ↔ 연결 해제'); renderDamageRecords(); saveState(); });
+            lkWrap.appendChild(lkTxt); lkWrap.appendChild(lkBtn); rec.appendChild(lkWrap);
+          }
+          if(false && (d.damageOrigin === 'EXISTING' || (site.existingDamages || []).some(ed => !ed.isDeleted))){
             const linkWrap = document.createElement('div');
             linkWrap.className = 'damage-field';
             const linkLab = document.createElement('label'); linkLab.textContent = '연결된 기존손상 (해당될 때만)';
