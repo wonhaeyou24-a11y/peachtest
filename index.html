@@ -3706,7 +3706,7 @@ body{ background:#fff; background-image:none; }
   // 빌드 식별자 — service-worker.js 의 CACHE_NAME 과 함께 올린다. 진단로그의
   // "앱 시작" 항목에 찍혀서, 두 기기가 서로 다른 버전을 쓰고 있는지(=한쪽 PWA가
   // 옛 캐시를 물고 있는지) 바로 확인할 수 있다.
-  const PS_BUILD = 'v211';
+  const PS_BUILD = 'v212';
   try{ window.__PS_BUILD = PS_BUILD; }catch(e){}
   try{
     document.addEventListener('DOMContentLoaded', ()=>{
@@ -18316,12 +18316,47 @@ body{ background:#fff; background-image:none; }
     if(ed) openPriorPhotoViewer(ed, 0);
   });
   // 새 손상기록(d)이 만들어질 때 호출 — 조사 중인 전차 손상이 있으면 연결하고 내용을 채운다. 연결했으면 true.
+  // 데스크 규모 글("w=63.0mm, L=0.15m(3개소)", "w=70.0(d=40)mm")을 이 앱의 항목 이름으로 바꿔 항목칸에 채운다 (w=폭, d=깊이, N개소=개소 N)
+  function priorMeasForApp(t){
+    let s = String(t == null ? '' : t);
+    let dep = null;
+    s = s.replace(/\(\s*d\s*=\s*(-?\d+(?:\.\d+)?)\s*\)/i, (m, v) => { dep = v; return ''; });
+    s = s.replace(/\bw\s*=\s*(-?\d+(?:\.\d+)?)\s*(mm|cm|m)?/i, (m, v, u) => '폭 ' + v + (u || 'mm'));
+    s = s.replace(/\bd\s*=\s*(-?\d+(?:\.\d+)?)\s*(mm|cm|m)?/i, (m, v, u) => { dep = v; return ''; });
+    s = s.replace(/[(（]?\s*(\d+)\s*(?:개소|EA|ea|개)\s*[)）]?/, (m, v) => ', 개소 ' + v);
+    if(dep != null) s += ', 깊이 ' + dep + 'mm';
+    return s;
+  }
+  // 전차 규모 글을 규모 항목칸에 채운다. 손상명에 맞는 항목(폭·길이…)이 있으면 그 칸에, 없으면(전차에만 있는 손상명) 비어 있는 칸의 이름을 바꿔 담는다.
+  function priorSeedMeasurement(d, text, site){
+    const t = String(text || '');
+    if(seedMeasurementItemsFromText(d, priorMeasForApp(t), site) > 0) return;
+    const toks = [];
+    let m;
+    if((m = t.match(/\bw\s*=\s*(-?\d+(?:\.\d+)?)\s*(mm|cm|m)?/i))) toks.push({ label: '폭', v: m[1], u: m[2] || 'mm' });
+    if((m = t.match(/\bL\s*=\s*(-?\d+(?:\.\d+)?)\s*(mm|cm|m)?/))) toks.push({ label: '길이', v: m[1], u: m[2] || 'm' });
+    if((m = t.match(/\bd\s*=\s*(-?\d+(?:\.\d+)?)\s*(mm|cm|m)?/i))) toks.push({ label: '깊이', v: m[1], u: m[2] || 'mm' });
+    if((m = t.match(/(\d+)\s*(?:개소|EA|ea|개)/))) toks.push({ label: '개소', v: m[1], u: '개소' });
+    if(!toks.length) return;
+    if(!Array.isArray(d.measurementItems)) d.measurementItems = [];
+    const used = new Set(d.measurementItems.filter(mi => mi.value !== '' && mi.value != null).map(mi => mi.type));
+    const fields = getMeasurementFields(d.damageType, site);
+    toks.forEach(tk => {
+      const fd = fields.find(f => !used.has(f.type) && (f.units || [f.defaultUnit]).includes(tk.u) && (tk.label === '개소' ? /개소|수량|count/.test(f.type + f.label) : !/개소|수량|count/.test(f.type + f.label)));
+      if(!fd) return;
+      used.add(fd.type);
+      let item = d.measurementItems.find(mi => mi.type === fd.type);
+      if(!item){ item = { type: fd.type, label: fd.label, value: '', unit: fd.defaultUnit }; d.measurementItems.push(item); }
+      item.label = tk.label; item.value = tk.v; item.unit = tk.u;
+    });
+  }
   function priorApplyPendingLink(d){
     if(!priorPendingLink || !d) return false;
     const ed = existingDamages.find(x => x.id === priorPendingLink.edId && !x.isDeleted);
     if(!ed){ priorPendingLink = null; priorShowBanner(); return false; }
     d.damageOrigin = 'EXISTING';
     d.existingDamageId = ed.id;
+    d.masterRequest = false;   // 전차에서 가져온 값은 마스터 반영 요청 대상이 아니다
     // 부위: 전차의 부위(배면부 등)를 이 시설물의 부위 선택지와 맞춰 채운다 (맞는 선택지가 없으면 글 그대로)
     try{
       const site0 = currentSiteObj();
@@ -18331,13 +18366,14 @@ body{ background:#fff; background-image:none; }
       const want0 = norm0(ed.part || ed.component);
       const hit0 = opts0 ? (opts0.find(o => norm0(o) === want0) || opts0.find(o => want0 && (norm0(o).indexOf(want0) >= 0 || want0.indexOf(norm0(o)) >= 0)) || '') : String(ed.part || '').trim();
       if(hit0) d.component = hit0;
+      else if(ed.part) d.component = String(ed.part).trim();   // 목록에 없어도 전차 부위를 그대로 (칩으로 보임)
     }catch(e){ if(ed.component) d.component = ed.component; }
     if(ed.section) d.section = ed.section;
     if(ed.damageName) d.damageType = ed.damageName;
     if(ed.measurement) d.measurement = ed.measurement;
     if(ed.cause) d.cause = ed.cause;
     if(ed.repairMethod) d.repairMethod = ed.repairMethod;
-    try{ if(ed.measurement) seedMeasurementItemsFromText(d, ed.measurement, currentSiteObj()); }catch(e){}
+    try{ if(ed.measurement) priorSeedMeasurement(d, ed.measurement, currentSiteObj()); }catch(e){ console.warn('전차 규모 채움 실패', e); }
     logActivity('전차손상 조사', priorEdLabel(ed) + ' ↔ 금회 손상기록 연결');
     priorPendingLink = null;
     priorShowBanner();
@@ -22923,7 +22959,7 @@ body{ background:#fff; background-image:none; }
             lkWrap.className = 'damage-field';
             lkWrap.style.cssText = 'display:flex; align-items:center; gap:8px; font-size:12px; color:var(--muted);';
             const lkTxt = document.createElement('span'); lkTxt.style.flex = '1'; const _same = lk && (d.measurement || '') === (lk.measurement || '') && (!lk.damageName || d.damageType === lk.damageName) && (d.cause || '') === (lk.cause || '') && (d.repairMethod || '') === (lk.repairMethod || '');
-            lkTxt.textContent = '📋 전차 손상과 이어짐' + (lk ? ' · ' + priorEdLabel(lk) : '') + (lk ? (_same ? ' · 전차값 그대로 (달라진 것만 고치세요)' : ' · 고친 값 있음') : '');
+            lkTxt.textContent = '📋 전차 연결 · ' + (_same ? '전차값 그대로' : '고친 값 있음'); lkTxt.title = lk ? priorEdLabel(lk) + ' — 달라진 것만 고치세요' : '';
             if(lk && !_same) lkTxt.style.color = '#b45309';
             const lkBtn = document.createElement('button'); lkBtn.type = 'button'; lkBtn.className = 'ghost'; lkBtn.style.cssText = 'font-size:12px; padding:2px 8px;'; lkBtn.textContent = '연결 해제';
             lkBtn.addEventListener('click', ()=>{ d.existingDamageId = null; d.damageOrigin = 'NEW'; d.changeStatus = ''; logActivity('기존손상 연결', '지점 ' + m.num + ' 손상기록 ↔ 연결 해제'); renderDamageRecords(); saveState(); });
@@ -23131,6 +23167,11 @@ body{ background:#fff; background-image:none; }
               chip.addEventListener('click', ()=> selectPart(part));
               partRow.appendChild(chip);
             });
+            if(d.component && !partOptions.includes(d.component)){   // 전차에서 가져온 부위처럼 목록에 없는 값도 선택된 칩으로 보여 준다
+              const curPart = document.createElement('button');
+              curPart.type = 'button'; curPart.className = 'damage-type-btn active'; curPart.textContent = d.component;
+              partRow.appendChild(curPart);
+            }
             const partOtherChip = document.createElement('button');
             partOtherChip.type = 'button';
             partOtherChip.className = 'damage-type-btn';
@@ -23203,6 +23244,11 @@ body{ background:#fff; background-image:none; }
             saveState();
           }
 
+          if(d.damageType && d.damageType !== '기타' && !sortedTypes.includes(d.damageType)){   // 전차 손상명처럼 목록에 없는 값도 선택된 칩으로 보여 준다
+            const curT = document.createElement('button');
+            curT.type = 'button'; curT.className = 'damage-type-btn active'; curT.textContent = d.damageType;
+            scrollRow.appendChild(curT);
+          }
           sortedTypes.forEach((t, idx)=>{
             const btn = document.createElement('button');
             btn.type = 'button';
@@ -23238,7 +23284,7 @@ body{ background:#fff; background-image:none; }
           {
             const directPart = !!(usingStandard && d.component && d.damageOrigin !== 'SCENIC' && !partOptions.includes(d.component));
             const directName = d.damageOrigin !== 'SCENIC' && ((d.damageType === '기타' && String(d.damageDetail || '').trim()) || (usingStandard && d.damageType && d.damageType !== '기타' && !stdList.some(x => x.damageType === d.damageType)));
-            if(directPart || directName){
+            if((directPart || directName) && !d.existingDamageId){   // 전차에서 가져온 값은 요청 대상이 아니라 칸을 차지하지 않는다
               const reqWrap = document.createElement('div');
               reqWrap.className = 'damage-field';
               const reqLab = document.createElement('label');
@@ -23246,11 +23292,9 @@ body{ background:#fff; background-image:none; }
               const reqChk = document.createElement('input'); reqChk.type = 'checkbox'; reqChk.checked = d.masterRequest !== false;
               reqChk.addEventListener('change', ()=>{ d.masterRequest = reqChk.checked; scheduleRecordListRefresh(); saveState(); });
               reqLab.appendChild(reqChk);
-              reqLab.appendChild(document.createTextNode('📮 마스터에 반영 요청 (직접 입력한 ' + (directPart && directName ? '부위·손상명' : directPart ? '부위' : '손상명') + '을 데스크에 전달)'));
+              reqLab.appendChild(document.createTextNode('📮 마스터 반영 요청 (' + (directPart && directName ? '부위·손상명' : directPart ? '부위' : '손상명') + ')'));
+              reqLab.title = '직접 입력한 값을 데스크 관리센터 요청함으로 보냅니다. 검토 후 손상마스터에 추가되면 다음 발행본부터 선택지로 나옵니다. 규모 칸의 항목·단위도 함께 전달됩니다.';
               reqWrap.appendChild(reqLab);
-              const reqNote = document.createElement('div'); reqNote.className = 'std-ref-note';
-              reqNote.textContent = '데스크 관리센터 요청함에 모여 검토 후 손상마스터에 추가되면 다음 발행본부터 선택지로 나옵니다. 규모 칸에 입력한 항목·단위도 함께 전달됩니다.';
-              reqWrap.appendChild(reqNote);
               rec.appendChild(reqWrap);
             }
           }
