@@ -3706,7 +3706,7 @@ body{ background:#fff; background-image:none; }
   // 빌드 식별자 — service-worker.js 의 CACHE_NAME 과 함께 올린다. 진단로그의
   // "앱 시작" 항목에 찍혀서, 두 기기가 서로 다른 버전을 쓰고 있는지(=한쪽 PWA가
   // 옛 캐시를 물고 있는지) 바로 확인할 수 있다.
-  const PS_BUILD = 'v216';
+  const PS_BUILD = 'v217';
   try{ window.__PS_BUILD = PS_BUILD; }catch(e){}
   try{
     document.addEventListener('DOMContentLoaded', ()=>{
@@ -27540,5 +27540,39 @@ body{ background:#fff; background-image:none; }
 })();
 </script>
 
+<!-- ===== 휴대폰 화면 위쪽 잘림 방지 (v217) =====
+ 홈 화면 앱에서 키보드가 뜨거나 scrollIntoView 가 불리면 iOS 가 스크롤이 막힌 화면 전체를 위로 밀어 올려
+ 머리줄·도면/지도 위쪽이 잘린 채 남을 수 있다. 화면 전체는 스크롤할 일이 없으므로 밀려 올라가면 곧바로 0 으로 되돌린다. -->
+<script>
+(function(){
+  if(!window.matchMedia) return;
+  var mq = window.matchMedia('(max-width: 880px)');
+  var busy = false;
+  function lockedByModal(){ return document.body && document.body.style.position === 'fixed'; }
+  function reset(){
+    if(!mq.matches || lockedByModal()) return;
+    var se = document.scrollingElement || document.documentElement;
+    if(se.scrollTop || se.scrollLeft || (document.body && (document.body.scrollTop || document.body.scrollLeft)) || window.pageYOffset){
+      busy = true;
+      se.scrollTop = 0; se.scrollLeft = 0;
+      if(document.body){ document.body.scrollTop = 0; document.body.scrollLeft = 0; }
+      try{ window.scrollTo(0, 0); }catch(e){}
+      setTimeout(function(){ busy = false; }, 0);
+    }
+  }
+  function later(){ reset(); setTimeout(reset, 60); setTimeout(reset, 300); setTimeout(reset, 700); }
+  window.addEventListener('scroll', function(){ if(!busy) reset(); }, { passive:true });
+  document.addEventListener('focusout', later, true);
+  document.addEventListener('focusin', later, true);
+  window.addEventListener('orientationchange', later);
+  window.addEventListener('pageshow', later);
+  window.addEventListener('resize', later);
+  if(window.visualViewport){
+    window.visualViewport.addEventListener('resize', later);
+    window.visualViewport.addEventListener('scroll', function(){ if(!busy) reset(); });
+  }
+  document.addEventListener('visibilitychange', function(){ if(!document.hidden) later(); });
+})();
+</script>
 </body>
 </html>
