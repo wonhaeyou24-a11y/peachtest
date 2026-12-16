@@ -26,6 +26,9 @@
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha384-cxOPjt7s7Iz04uaHJceBmS+qpjv2JkIHNVcuOrM+YHwZOmJGBXI00mdUXEq65HTH" crossorigin="anonymous"></script>
 <style>
   :root{
+    -webkit-text-size-adjust: 100%; text-size-adjust: 100%;
+    /* 안전영역(노치·다이내믹 아일랜드·홈 막대) 기준값 — 고정된 머리줄·하단줄·전체화면 창은 모두 이 변수만 쓴다 */
+    --sat: env(safe-area-inset-top, 0px); --sab: env(safe-area-inset-bottom, 0px); --sal: env(safe-area-inset-left, 0px); --sar: env(safe-area-inset-right, 0px);
     /* 야외 현장 가독성을 위한 고대비 Light UI. 변수 이름(--navy 등)은 기존 코드 전체에서
        참조되고 있어 그대로 두고, 값만 라이트 팔레트로 교체했다 — 이렇게 하면 놓치는
        하드코딩 없이 전체 UI가 일관되게 바뀐다. */
@@ -65,6 +68,7 @@
     color: var(--text);
     font-family: 'Noto Sans KR', 'Inter', 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif;
     min-height: 100vh;
+    min-height: 100dvh;   /* 아이폰 주소창이 줄고 느는 것까지 반영 (구형은 위 100vh) */
     background-image:
       linear-gradient(var(--grid) 1px, transparent 1px),
       linear-gradient(90deg, var(--grid) 1px, transparent 1px);
@@ -75,7 +79,7 @@
     align-items:center;
     justify-content:space-between;
     flex-wrap:wrap;
-    padding: calc(18px + env(safe-area-inset-top)) 28px 18px;
+    padding: calc(18px + var(--sat)) 28px 18px;
     border-bottom: 1px solid var(--line);
     background: rgba(255,255,255,0.85);
     backdrop-filter: blur(6px);
@@ -169,7 +173,7 @@
     display:grid;
     grid-template-columns: 1fr 340px;
     gap: 22px;
-    padding: 22px 28px calc(60px + env(safe-area-inset-bottom));
+    padding: 22px 28px calc(60px + var(--sab));
     max-width: 1400px;
     margin: 0 auto;
   }
@@ -220,14 +224,14 @@
     .view-switcher { touch-action: pan-x; }
 
     .layout {
-      height: calc(100dvh - 84px - env(safe-area-inset-top)) !important;
+      height: calc(100dvh - 84px - var(--sat)) !important;
       display: flex !important;
       flex-direction: column !important;
       /* 좌우 여백 없이 화면 폭을 꽉 채운다 — stage-wrap/log는 이미 좌우 border/radius를
          지워둬서(아래) 안쪽 요소들의 자체 padding만으로 내용이 화면 끝에 안 붙는다. */
       padding: 0 !important;
       /* 하단 안전 여백을 6px 수준으로 줄여 리스트 가시 공간 확보 */
-      padding-bottom: max(6px, env(safe-area-inset-bottom)) !important;
+      padding-bottom: max(6px, var(--sab)) !important;
       gap: 4px !important;
       overflow: hidden !important;
     }
@@ -260,7 +264,7 @@
 
     /* 지도 모드 하단 촬영 버튼 바 안전 여백 유지 */
     body.is-map-mode .log {
-      padding-bottom: calc(64px + env(safe-area-inset-bottom)) !important;
+      padding-bottom: calc(64px + var(--sab)) !important;
     }
   }
   /* STEP16 Inspector 접기(섹션35): 완전히 숨기지 않고 토글버튼(▶)만 남는 좁은 바로
@@ -575,7 +579,7 @@
     #buildTag{ display:none; }
     #buildTagMobile{
       display:block; position:fixed; right:8px;
-      bottom:calc(4px + env(safe-area-inset-bottom));
+      bottom:calc(4px + var(--sab));
       z-index:350; pointer-events:none;
       font-size:10px; color:var(--muted); opacity:0.5;
       background:rgba(255,255,255,0.62); padding:1px 6px; border-radius:7px;
@@ -583,7 +587,7 @@
     body.is-map-mode #buildTagMobile{ display:none; }
     #devTagMobile{
       display:block; position:fixed; left:8px;
-      bottom:calc(4px + env(safe-area-inset-bottom));
+      bottom:calc(4px + var(--sab));
       z-index:350; pointer-events:none;
       font-size:10px; color:var(--muted); opacity:0.5;
       background:rgba(255,255,255,0.62); padding:1px 6px; border-radius:7px;
@@ -1298,7 +1302,7 @@
     user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
   }
   #photoLightbox .lightbox-zoombar{
-    position:absolute; left:50%; bottom:calc(18px + env(safe-area-inset-bottom, 0px)); transform:translateX(-50%);
+    position:absolute; left:50%; bottom:calc(18px + var(--sab)); transform:translateX(-50%);
     display:flex; gap:8px; z-index:2;
   }
   #photoLightbox .lightbox-zoombar button{
@@ -1306,7 +1310,7 @@
     min-width:48px; height:42px; padding:0 14px; border-radius:21px; font-size:16px; cursor:pointer;
   }
   #photoLightbox .lightbox-counter{
-    position:absolute; top:22px; left:50%; transform:translateX(-50%);
+    position:absolute; top:calc(22px + var(--sat)); left:50%; transform:translateX(-50%);
     color:#fff; font-size:13px; background:rgba(255,255,255,0.14); padding:4px 12px; border-radius:14px; z-index:2;
   }
   #photoLightbox .lightbox-nav{
@@ -1468,6 +1472,7 @@
   }
   body.pc-explorer-docked #siteModal .modal{
     width:300px; max-width:300px; height:100vh; max-height:100vh;
+    height:100dvh; max-height:100dvh;
     border-radius:0; border-top:none; border-bottom:none; border-left:none;
     box-shadow: 2px 0 8px rgba(17,17,17,0.06);
   }
@@ -1486,7 +1491,7 @@
     background: rgba(255,255,255,0.92);
     backdrop-filter: blur(12px);
     border-top: 1px solid var(--line);
-    padding: 8px 10px calc(8px + env(safe-area-inset-bottom));
+    padding: 8px 10px calc(8px + var(--sab));
   }
   @media (max-width: 880px){
     /* 8. 하단 사진 촬영 바 (지도 모드 전용) */
@@ -1500,7 +1505,7 @@
       left: 0 !important;
       right: 0 !important;
       bottom: 0 !important;
-      padding: 6px 12px calc(8px + env(safe-area-inset-bottom)) !important;
+      padding: 6px 12px calc(8px + var(--sab)) !important;
       background: rgba(255, 255, 255, 0.95) !important;
       backdrop-filter: blur(10px) !important;
       -webkit-backdrop-filter: blur(10px) !important;
@@ -1509,7 +1514,7 @@
 
     /* 지도 모드일 때는 촬영 버튼 높이만큼 내부 패딩 확보하여 마지막 항목 가림 방지 */
     body.is-map-mode .log {
-      padding-bottom: calc(64px + env(safe-area-inset-bottom)) !important;
+      padding-bottom: calc(64px + var(--sab)) !important;
     }
   }
   #mobileBottomBar .drawing-actions{
@@ -1559,7 +1564,7 @@
     align-items:center;
     gap: 6px;
     padding: 8px 14px 6px;
-    padding-top: max(8px, env(safe-area-inset-top));
+    padding-top: max(8px, var(--sat));
     background: rgba(255,255,255,0.92);
     backdrop-filter: blur(12px);
     border-bottom: 1px solid var(--line);
@@ -1572,7 +1577,7 @@
     #mobileHeader {
       display: flex;
       padding: 8px 14px 6px !important;
-      padding-top: max(8px, env(safe-area-inset-top)) !important;
+      padding-top: max(8px, var(--sat)) !important;
       gap: 6px !important;
       min-height: unset !important;
       flex-shrink: 0 !important;
@@ -1596,7 +1601,7 @@
        도면/지도창과 기록목록 창의 높이가 줄지 않도록, 늘린 만큼을 헤더 위아래 여백과
        기록 목록 머리(기록 목록 · 촬영수 줄)의 여백에서 덜어낸다(합계가 거의 같음). */
     #mobileHeader {
-      padding-top: max(3px, env(safe-area-inset-top)) !important;
+      padding-top: max(3px, var(--sat)) !important;
       padding-bottom: 1px !important;
     }
     .mh-project { padding: 2px 10px 3px !important; }
@@ -1986,7 +1991,7 @@
   .psd-card.lv-ok .psd-primary{ background:#1F8A4C; border-color:#1F8A4C; color:#fff; }
   .psd-actions button:focus-visible{ outline:3px solid #1d4ed8; outline-offset:2px; }
   .nw-overlay{ position:fixed; inset:0; z-index:100050; background:rgba(0,0,0,.5); display:flex; align-items:flex-end; justify-content:center; }
-  .nw-sheet{ width:100%; max-width:480px; background:var(--panel, #fff); color:var(--text); border-radius:16px 16px 0 0; padding:14px 16px calc(14px + env(safe-area-inset-bottom)); box-shadow:0 -6px 24px rgba(0,0,0,.3); }
+  .nw-sheet{ width:100%; max-width:480px; background:var(--panel, #fff); color:var(--text); border-radius:16px 16px 0 0; padding:14px 16px calc(14px + var(--sab)); box-shadow:0 -6px 24px rgba(0,0,0,.3); }
   .nw-title{ font-size:13px; color:var(--muted); text-align:center; }
   .nw-value{ font-size:34px; font-weight:800; text-align:center; margin:2px 0 6px; font-variant-numeric:tabular-nums; }
   .nw-value small{ font-size:16px; font-weight:600; color:var(--muted); margin-left:4px; }
@@ -2480,7 +2485,7 @@
 
 /* 눈금 설정 전용 화면 */
 .cb-modal{ position:fixed; inset:0; z-index:5000; background:var(--navy); display:flex; flex-direction:column; }
-.cb-top{ display:flex; align-items:center; gap:10px; padding:10px 12px; background:var(--panel); border-bottom:1px solid var(--line); flex:none; }
+.cb-top{ display:flex; align-items:center; gap:10px; padding:calc(10px + var(--sat)) calc(12px + var(--sar)) 10px calc(12px + var(--sal)); background:var(--panel); border-bottom:1px solid var(--line); flex:none; }
 .cb-top .cb-title{ font-weight:700; font-size:15px; flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .cb-top button{ padding:6px 12px; }
 .cb-steps{ display:flex; gap:6px; padding:8px 12px; background:var(--panel); font-size:12px; flex:none; }
@@ -2504,7 +2509,7 @@
 .cb-loupe::before, .cb-loupe::after{ content:''; position:absolute; background:#d81b60; }
 .cb-loupe::before{ left:50%; top:8px; bottom:8px; width:2px; margin-left:-1px; }
 .cb-loupe::after{ top:50%; left:8px; right:8px; height:2px; margin-top:-1px; }
-.cb-panel{ flex:none; background:var(--panel); border-top:1px solid var(--line); padding:10px 12px calc(10px + env(safe-area-inset-bottom)); }
+.cb-panel{ flex:none; background:var(--panel); border-top:1px solid var(--line); padding:10px 12px calc(10px + var(--sab)); }
 .cb-msg{ font-size:13px; line-height:1.5; margin-bottom:8px; }
 .cb-msg.ok{ color:#1b5e20; font-weight:600; } .cb-msg.warn{ color:#c25b00; font-weight:600; }
 .cb-row{ display:flex; align-items:center; gap:6px; flex-wrap:wrap; margin-bottom:8px; }
@@ -2631,7 +2636,7 @@ body{ background:#fff; background-image:none; }
   #previewModal.modal-backdrop > .modal{ max-width:none; width:100%; height:100%; max-height:100%; border:none; border-radius:0; }
   #previewModal.modal-backdrop .damage-add-inner{ display:none; }
   /* 시안 6 간격: 제목줄·본문·칩 사이를 촘촘하게 */
-  #previewModal .modal-head{ padding:8px 12px; padding-top:calc(8px + env(safe-area-inset-top, 0px)); }
+  #previewModal .modal-head{ padding:8px 12px; padding-top:calc(8px + var(--sat)); }
   #previewModal .modal-head h2{ font-size:13px; }
   #previewModal .modal-body{ padding:8px 12px; }
   #previewModal .damage-type-scroll{ gap:6px; padding:2px 0 6px; }
@@ -2642,7 +2647,7 @@ body{ background:#fff; background-image:none; }
   #previewModal .preview-quickbar{ padding:6px 10px; }
   #previewModal .modal-foot{
     display:grid; grid-template-columns:1fr 1fr 118px; grid-template-areas:"mv gal add" "del . sav";
-    gap:6px; padding:6px 10px; padding-bottom:calc(6px + env(safe-area-inset-bottom, 0px)); justify-content:stretch;
+    gap:6px; padding:6px 10px; padding-bottom:calc(6px + var(--sab)); justify-content:stretch;
   }
   #previewModal .modal-foot button{ min-height:42px; padding:0 6px; font-size:14px; white-space:nowrap; }
   #previewModal #btnMoveMarker{ grid-area:mv; }
@@ -3706,7 +3711,7 @@ body{ background:#fff; background-image:none; }
   // 빌드 식별자 — service-worker.js 의 CACHE_NAME 과 함께 올린다. 진단로그의
   // "앱 시작" 항목에 찍혀서, 두 기기가 서로 다른 버전을 쓰고 있는지(=한쪽 PWA가
   // 옛 캐시를 물고 있는지) 바로 확인할 수 있다.
-  const PS_BUILD = 'v218';
+  const PS_BUILD = 'v219';
   try{ window.__PS_BUILD = PS_BUILD; }catch(e){}
   try{
     document.addEventListener('DOMContentLoaded', ()=>{
@@ -25765,7 +25770,7 @@ body{ background:#fff; background-image:none; }
     if(document.getElementById('swUpdateBanner')) return;
     const bar = document.createElement('div');
     bar.id = 'swUpdateBanner';
-    bar.style.cssText = 'position:fixed; left:0; right:0; top:env(safe-area-inset-top, 0); z-index:99999; background:var(--amber,#f0ad4e); color:#1a1206; padding:10px 14px; display:flex; gap:10px; align-items:center; justify-content:center; flex-wrap:wrap; font-size:13px; box-shadow:0 2px 8px rgba(0,0,0,.25);';
+    bar.style.cssText = 'position:fixed; left:0; right:0; top:var(--sat); z-index:99999; background:var(--amber,#f0ad4e); color:#1a1206; padding:10px 14px; display:flex; gap:10px; align-items:center; justify-content:center; flex-wrap:wrap; font-size:13px; box-shadow:0 2px 8px rgba(0,0,0,.25);';
     const span = document.createElement('span');
     span.textContent = '⟳ 새 버전이 준비됐습니다(저장 안정성 개선 포함). 지금 조사 중인 내용은 자동 저장된 뒤 반영됩니다.';
     const refreshBtn = document.createElement('button');
