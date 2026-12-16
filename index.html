@@ -901,6 +901,11 @@
   .ps-empty-a{ display:flex; gap:8px; flex-wrap:wrap; justify-content:center; margin-top:8px; }
   .ps-empty-b{ min-height:40px; }
   .ps-loading{ display:inline-flex; align-items:center; gap:8px; color:var(--muted); font-size:13px; }
+  .ps-toast-host{ position:fixed; left:0; right:0; bottom:calc(18px + var(--sab)); display:flex; flex-direction:column; align-items:center; gap:8px; z-index:100000; pointer-events:none; padding:0 16px; }
+  .ps-toast{ pointer-events:auto; max-width:min(92vw,420px); background:#1c1c1e; color:#fff; font-size:13.5px; font-weight:600; line-height:1.45; padding:11px 16px; border-radius:12px; box-shadow:var(--shadow-raised); opacity:0; transform:translateY(8px); transition:opacity .2s, transform .2s; }
+  .ps-toast.on{ opacity:1; transform:none; }
+  .ps-toast.ok::before{ content:'✓'; color:#7be0a0; margin-right:8px; font-weight:800; }
+  @media (prefers-reduced-motion: reduce){ .ps-toast{ transition:none; } }
   .ps-spin{ width:14px; height:14px; border-radius:50%; border:2px solid var(--amber-dim); border-top-color:var(--amber); display:inline-block; animation:ps-spin .8s linear infinite; }
   @keyframes ps-spin{ to{ transform:rotate(360deg); } }
   @media (prefers-reduced-motion: reduce){ .ps-spin{ animation-duration:2.4s; } }
@@ -3755,7 +3760,7 @@ document.addEventListener('click', function(e){
   // 빌드 식별자 — service-worker.js 의 CACHE_NAME 과 함께 올린다. 진단로그의
   // "앱 시작" 항목에 찍혀서, 두 기기가 서로 다른 버전을 쓰고 있는지(=한쪽 PWA가
   // 옛 캐시를 물고 있는지) 바로 확인할 수 있다.
-  const PS_BUILD = 'v222';
+  const PS_BUILD = 'v223';
   try{ window.__PS_BUILD = PS_BUILD; }catch(e){}
   try{
     document.addEventListener('DOMContentLoaded', ()=>{
@@ -3805,6 +3810,29 @@ document.addEventListener('click', function(e){
       return '<div class="psd-line">' + psdEmph(esc, false) + '</div>';
     }).join('');
   }
+  // v223: 잠깐 떴다 사라지는 알림(토스트). 확인 단추 없이 작업을 끊지 않는다.
+  function showToast(msg, opts){
+    try{
+      let host = document.getElementById('psToastHost');
+      if(!host){ host = document.createElement('div'); host.id = 'psToastHost'; host.className = 'ps-toast-host'; host.setAttribute('role', 'status'); host.setAttribute('aria-live', 'polite'); document.body.appendChild(host); }
+      while(host.children.length >= 3) host.removeChild(host.firstChild);
+      const t = document.createElement('div'); t.className = 'ps-toast' + (opts && opts.ok === false ? '' : ' ok'); t.textContent = String(msg == null ? '' : msg);
+      host.appendChild(t);
+      requestAnimationFrame(()=> requestAnimationFrame(()=> t.classList.add('on')));
+      const ms = (opts && opts.ms) || Math.min(5000, 2400 + String(msg).length * 40);
+      setTimeout(()=>{ t.classList.remove('on'); setTimeout(()=>{ try{ t.remove(); }catch(e){} }, 250); }, ms);
+    }catch(e){}
+  }
+  window.showToast = showToast;
+  // 한 줄짜리 짧은 "~했습니다/완료" 알림만 토스트로. 경고·삭제·여러 줄·긴 안내는 기존처럼 창으로 띄운다.
+  const PS_TOAST_OK = /(했습니다|되었습니다|됐습니다|완료|복사|저장|추가|반영|연결)/;
+  function psIsToastable(msg){
+    const t = String(msg == null ? '' : msg).trim();
+    if(!t || t.length > 46 || /\n/.test(t)) return false;
+    const lv = psdLevelOf(t, 'alert');
+    if(lv === 'warn' || lv === 'danger') return false;
+    return PS_TOAST_OK.test(t) && !/(\?|하세요|해주세요|해 주세요|열어 주|먼저|취소|없|삭제|제외|이미)/.test(t);
+  }
   const psdQueue = [];
   let psdBusy = false;
   function psdNext(){
@@ -3841,7 +3869,7 @@ document.addEventListener('click', function(e){
     return new Promise(resolve => { psdQueue.push({ kind: 'confirm', msg, level: opts && opts.level, resolve }); psdNext(); });
   }
   try{
-    window.alert = function(msg){ psAlert(msg); };   // 예전 alert 처럼 기다리지 않고 순서대로 하나씩 띄운다
+    window.alert = function(msg){ if(psIsToastable(msg)) showToast(msg); else psAlert(msg); };   // 예전 alert 처럼 기다리지 않고 순서대로 하나씩 띄운다
     window.__psDialog = { psAlert, psConfirm, format: psdFormat, levelOf: psdLevelOf };
   }catch(e){}
 
