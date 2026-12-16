@@ -12022,18 +12022,19 @@ document.addEventListener('click', function(e){
       pendingSaveResolvers = [];
       let ok = false;
       try{
-        // 감시: 저장이 25초 넘게 끝나지 않으면(iOS가 앱을 재워 저장소 연결이 죽은 경우 등) 실패로 처리하고 연결을 새로 연다.
-        // 이게 없으면 이 저장 하나가 영영 안 끝나 이후 모든 저장 요청이 줄 서서 기다리기만 했다.
+        // 감시: 저장이 60초 넘게 끝나지 않으면(iOS가 앱을 재워 저장소 연결이 죽은 경우 등) 실패로 알리고 저장소 연결만 새로 연다.
+        // 원래 저장은 그대로 두고(겹쳐 다시 저장하지 않는다) 이 저장을 기다리던 쪽만 풀어 준다. 이후 저장은 새 연결로 한다.
         let __wd = null;
-        const __timeout = new Promise((res)=>{ __wd = setTimeout(()=>res('__timeout__'), 25000); });
-        const __r = await Promise.race([performSaveState(), __timeout]);
+        const __mine = performSaveState();
+        const __timeout = new Promise((res)=>{ __wd = setTimeout(()=>res('__timeout__'), 60000); });
+        const __r = await Promise.race([__mine, __timeout]);
         clearTimeout(__wd);
         if(__r === '__timeout__'){
           ok = false; idbConn = null;
           try{ setSaveIndicator('failed'); }catch(e2){}
-          try{ diagLog('save', '저장이 25초 넘게 끝나지 않아 중단하고 저장소 연결을 새로 엽니다'); }catch(e2){}
-          savePending = true;   // 연결을 새로 연 뒤 한 번 더
-          await new Promise(r => setTimeout(r, 1500));
+          try{ diagLog('save', '저장이 60초 넘게 끝나지 않아 저장소 연결을 새로 엽니다(원래 저장은 계속 진행)'); }catch(e2){}
+          // 원래 저장이 끝날 때까지 기다린 뒤에만 다음 저장이 돈다 — 두 저장이 동시에 돌지 않게
+          try{ await Promise.race([__mine, new Promise(r => setTimeout(r, 120000))]); }catch(e2){}
         } else ok = __r;
       } catch(e){
         console.error('saveState 큐 처리 중 오류:', e);
