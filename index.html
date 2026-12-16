@@ -328,8 +328,9 @@
     border-bottom: 1px solid var(--line);
   }
   .ps-quick-pull{ position:relative; display:inline-flex; align-items:center; gap:5px; flex:0 0 auto; margin-left:auto; height:36px; padding:0 11px; border-radius:8px; background:var(--panel-2); color:var(--amber-text); border:1px solid var(--amber); font-size:13px; font-weight:600; white-space:nowrap; }
-  .ps-quick-pull .ps-qp-dot{ display:none; position:absolute; top:-3px; right:-3px; width:11px; height:11px; border-radius:50%; background:var(--ok); border:2px solid var(--panel); }
+  .ps-quick-pull .ps-qp-dot{ display:none; position:absolute; top:2px; right:2px; width:9px; height:9px; border-radius:50%; background:var(--ok); border:1.5px solid var(--panel); }
   .ps-quick-pull.has-new .ps-qp-dot{ display:block; }
+  .view-switcher .ps-quick-pull{ border:1px solid var(--amber) !important; height:30px !important; padding:0 10px !important; background:var(--panel-2); }
   .ps-quick-pull.busy{ opacity:.7; pointer-events:none; }
   .ps-quick-pull.busy svg{ animation: psSpin 1s linear infinite; }
   @keyframes psSpin{ to{ transform:rotate(360deg); } }
@@ -3221,6 +3222,10 @@ body{ background:#fff; background-image:none; }
           <span class="more-item-title">📁 프로젝트 전환</span>
           <span class="more-item-desc">다른 프로젝트로 이동하거나 새 프로젝트를 만듭니다</span>
         </button>
+        <button class="more-item" id="btnCompleteFacility">
+          <span class="more-item-title" id="btnCompleteFacilityTitle">시설물 조사완료</span>
+          <span class="more-item-desc" id="btnCompleteFacilityDesc">누락 여부를 먼저 확인한 뒤 완료 처리합니다</span>
+        </button>
         <button class="more-item" id="btnCloudSync">
           <span class="more-item-title">☁️ 팀 동기화 · 조직</span>
           <span class="more-item-desc">로그인 · 조직/팀원 관리 · 클라우드 프로젝트 불러오기 · 팀원 자료 가져오기</span>
@@ -3240,10 +3245,6 @@ body{ background:#fff; background-image:none; }
         <button class="more-item" id="btnBulkImport">
           <span class="more-item-title">사진 일괄 가져오기 (GPS 자동 마킹)</span>
           <span class="more-item-desc">사진첩에서 여러 장을 골라 GPS 위치로 자동 지점 생성</span>
-        </button>
-        <button class="more-item" id="btnCompleteFacility">
-          <span class="more-item-title" id="btnCompleteFacilityTitle">시설물 조사완료</span>
-          <span class="more-item-desc" id="btnCompleteFacilityDesc">누락 여부를 먼저 확인한 뒤 완료 처리합니다</span>
         </button>
         <button class="more-item" id="btnTrash">
           <span class="more-item-title">🗑️ 휴지통</span>
@@ -3775,7 +3776,7 @@ document.addEventListener('click', function(e){
   // 빌드 식별자 — service-worker.js 의 CACHE_NAME 과 함께 올린다. 진단로그의
   // "앱 시작" 항목에 찍혀서, 두 기기가 서로 다른 버전을 쓰고 있는지(=한쪽 PWA가
   // 옛 캐시를 물고 있는지) 바로 확인할 수 있다.
-  const PS_BUILD = 'v225';
+  const PS_BUILD = 'v226';
   try{ window.__PS_BUILD = PS_BUILD; }catch(e){}
   try{
     document.addEventListener('DOMContentLoaded', ()=>{
