@@ -3776,7 +3776,7 @@ document.addEventListener('click', function(e){
   // 빌드 식별자 — service-worker.js 의 CACHE_NAME 과 함께 올린다. 진단로그의
   // "앱 시작" 항목에 찍혀서, 두 기기가 서로 다른 버전을 쓰고 있는지(=한쪽 PWA가
   // 옛 캐시를 물고 있는지) 바로 확인할 수 있다.
-  const PS_BUILD = 'v226';
+  const PS_BUILD = 'v227';
   try{ window.__PS_BUILD = PS_BUILD; }catch(e){}
   try{
     document.addEventListener('DOMContentLoaded', ()=>{
@@ -10164,7 +10164,7 @@ document.addEventListener('click', function(e){
     try{
       const b = document.getElementById('btnQuickPullTeam'); if(!b) return;
       const proj = (typeof projects !== 'undefined') ? projects.find(p => p.id === currentProjectId) : null;
-      const show = !!(supabaseSession && proj && proj.organizationId);
+      const show = !!(supabaseSession && proj && proj.organizationId && currentMode === 'map');   // 도면 모드에서는 숨긴다(지도 모드 전용)
       b.style.display = show ? '' : 'none';
       b.classList.toggle('has-new', !!(show && _teamUpdatesAvailable));
       b.title = _teamUpdatesAvailable ? '팀원이 올린 새 자료가 있습니다 — 눌러서 가져오기' : '팀원이 올린 최신 자료를 가져옵니다';
@@ -15242,7 +15242,25 @@ document.addEventListener('click', function(e){
         openDrawingMgr();
       });
 
+      // [완료] 바로가기: 더보기 > 시설물 조사완료와 같은 검수 창을 이 시설물로 연다
+      const doneBtn = document.createElement('button');
+      doneBtn.className = 'fc-btn card-btn';
+      doneBtn.textContent = '완료';
+      doneBtn.title = site.status === '조사완료' ? '조사완료 상태입니다 — 눌러서 재확인' : '누락 여부를 확인한 뒤 이 시설물을 조사완료 처리합니다';
+      doneBtn.addEventListener('click', async (e)=>{
+        e.stopPropagation();
+        if(site.id !== currentSiteId){
+          commitLiveToCurrentSite();
+          await loadSite(site);
+          saveState();
+          updatePcExplorerDocking();
+        }
+        siteModal.style.display = 'none';
+        openCompletionGate();
+      });
+
       actionsRow.appendChild(dwBtn);
+      actionsRow.appendChild(doneBtn);
       actionsRow.appendChild(editBtn);
       actionsRow.appendChild(delBtn);
 
@@ -20630,6 +20648,7 @@ document.addEventListener('click', function(e){
 
   function switchMode(mode){
     currentMode = mode;
+    try{ psRefreshQuickPull(); }catch(e){}
     if(currentSiteId){
       const s = sites.find(x=>x.id===currentSiteId);
       if(s) s.mode = mode;
