@@ -327,6 +327,12 @@
     display:flex;
     border-bottom: 1px solid var(--line);
   }
+  .ps-quick-pull{ position:relative; display:inline-flex; align-items:center; gap:5px; flex:0 0 auto; margin-left:auto; height:36px; padding:0 11px; border-radius:8px; background:var(--panel-2); color:var(--amber-text); border:1px solid var(--amber); font-size:13px; font-weight:600; white-space:nowrap; }
+  .ps-quick-pull .ps-qp-dot{ display:none; position:absolute; top:-3px; right:-3px; width:11px; height:11px; border-radius:50%; background:var(--ok); border:2px solid var(--panel); }
+  .ps-quick-pull.has-new .ps-qp-dot{ display:block; }
+  .ps-quick-pull.busy{ opacity:.7; pointer-events:none; }
+  .ps-quick-pull.busy svg{ animation: psSpin 1s linear infinite; }
+  @keyframes psSpin{ to{ transform:rotate(360deg); } }
   .mode-tab{
     flex:1;
     border:none;
@@ -2764,6 +2770,10 @@ body{ background:#fff; background-image:none; }
         <button class="mode-tab active" id="tabImageMode">도면 모드</button>
         <button class="mode-tab" id="tabMapMode">지도 모드</button>
       </div>
+      <button type="button" class="ps-quick-pull" id="btnQuickPullTeam" style="display:none;" title="팀원이 올린 최신 자료를 가져옵니다" aria-label="팀원 최신 자료 가져오기">
+        <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 18a4 4 0 0 1-.5-7.97A6 6 0 0 1 18 9.5a3.5 3.5 0 0 1-.5 8.5"/><path d="M12 11v8"/><path d="M9 16l3 3 3-3"/></svg>
+        <span>팀원</span><i class="ps-qp-dot"></i>
+      </button>
       <div class="drawing-tabs" id="drawingTabs" style="display:none;"></div>
     </div>
     <div class="stage-head">
@@ -3765,7 +3775,7 @@ document.addEventListener('click', function(e){
   // 빌드 식별자 — service-worker.js 의 CACHE_NAME 과 함께 올린다. 진단로그의
   // "앱 시작" 항목에 찍혀서, 두 기기가 서로 다른 버전을 쓰고 있는지(=한쪽 PWA가
   // 옛 캐시를 물고 있는지) 바로 확인할 수 있다.
-  const PS_BUILD = 'v224';
+  const PS_BUILD = 'v225';
   try{ window.__PS_BUILD = PS_BUILD; }catch(e){}
   try{
     document.addEventListener('DOMContentLoaded', ()=>{
@@ -10146,6 +10156,28 @@ document.addEventListener('click', function(e){
   // 온라인 복귀 시 자동으로 돌지 않고(조사 도중 원격 데이터 끼어들기 방지),
   // 사용자가 이 버튼을 누를 때만 실행한다. pullProjectFromCloud(더보기)는
   // 새 프로젝트로 통째 복제하는 최초-불러오기용이라 이 용도엔 안 맞는다.
+
+  // 탭 줄의 [팀원] 단추 — 더보기 > 클라우드 동기화의 "팀원 최신자료 가져오기"와 같은 기능을 바로 누르게 한 빠른 단추.
+  // 로그인했고 조직 프로젝트를 보고 있을 때만 보이고, 팀원 새 자료가 있으면 초록 점이 뜬다.
+  function psRefreshQuickPull(){
+    try{
+      const b = document.getElementById('btnQuickPullTeam'); if(!b) return;
+      const proj = (typeof projects !== 'undefined') ? projects.find(p => p.id === currentProjectId) : null;
+      const show = !!(supabaseSession && proj && proj.organizationId);
+      b.style.display = show ? '' : 'none';
+      b.classList.toggle('has-new', !!(show && _teamUpdatesAvailable));
+      b.title = _teamUpdatesAvailable ? '팀원이 올린 새 자료가 있습니다 — 눌러서 가져오기' : '팀원이 올린 최신 자료를 가져옵니다';
+    }catch(e){}
+  }
+  (function(){
+    const b = document.getElementById('btnQuickPullTeam'); if(!b) return;
+    b.addEventListener('click', ()=>{
+      const proxy = { set disabled(v){ b.classList.toggle('busy', !!v); }, get disabled(){ return b.classList.contains('busy'); }, textContent: '' };
+      Promise.resolve(doPullTeamChanges(proxy)).finally(()=>{ b.classList.remove('busy'); psRefreshQuickPull(); });
+    });
+    setInterval(psRefreshQuickPull, 5000);
+    setTimeout(psRefreshQuickPull, 1500);
+  })();
   async function doPullTeamChanges(btnEl){
     if(!navigator.onLine){ alert('오프라인 상태입니다. 온라인 연결 후 다시 시도해주세요.'); return; }
     if(!supabaseClient || !supabaseSession){ alert('로그인 후 이용할 수 있습니다.'); return; }
@@ -13762,6 +13794,7 @@ document.addEventListener('click', function(e){
 
   // 상태줄 동기화 표시기
   async function updateSyncStatusIndicator(){
+    try{ psRefreshQuickPull(); }catch(e){}
     try{
       const queue = await loadEntitySyncQueue();
       const pending = queue.filter(q => q.status === 'pending' || q.status === 'failed');
