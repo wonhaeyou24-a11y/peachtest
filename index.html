@@ -1839,6 +1839,11 @@
     color: var(--amber-text);
     border: 1px solid var(--amber);
   }
+  .thumb-delete-corner{
+    position:absolute; right:8px; bottom:8px; z-index:3;
+    width:30px; height:30px; border-radius:50%; font-size:13px; padding:0;
+    background: rgba(20,10,4,0.75); color: var(--danger); border: 1px solid var(--danger);
+  }
   .photo-card-actions .thumb-delete{
     background: rgba(20,10,4,0.75);
     color: var(--danger);
@@ -3760,7 +3765,7 @@ document.addEventListener('click', function(e){
   // 빌드 식별자 — service-worker.js 의 CACHE_NAME 과 함께 올린다. 진단로그의
   // "앱 시작" 항목에 찍혀서, 두 기기가 서로 다른 버전을 쓰고 있는지(=한쪽 PWA가
   // 옛 캐시를 물고 있는지) 바로 확인할 수 있다.
-  const PS_BUILD = 'v223';
+  const PS_BUILD = 'v224';
   try{ window.__PS_BUILD = PS_BUILD; }catch(e){}
   try{
     document.addEventListener('DOMContentLoaded', ()=>{
@@ -3849,6 +3854,7 @@ document.addEventListener('click', function(e){
       (conf ? '<button type="button" class="psd-cancel">취소</button>' : '') + '<button type="button" class="psd-primary psd-ok-btn">확인</button></div></div>';
     document.body.appendChild(ov);
     const okBtn = ov.querySelector('.psd-ok-btn'), cancelBtn = ov.querySelector('.psd-cancel');
+    if(job.okText && okBtn) okBtn.textContent = job.okText;
     let done = false;
     const finish = (val)=>{ if(done) return; done = true; document.removeEventListener('keydown', onKey, true); ov.remove(); psdBusy = false; try{ job.resolve(val); }catch(e){} setTimeout(psdNext, 0); };
     const onKey = (e)=>{
@@ -3859,14 +3865,14 @@ document.addEventListener('click', function(e){
     okBtn.addEventListener('click', ()=> finish(conf ? true : undefined));
     if(cancelBtn) cancelBtn.addEventListener('click', ()=> finish(false));
     // 위험한 확인창은 실수로 Enter 를 눌러도 진행되지 않도록 "취소"에 포커스를 둔다
-    setTimeout(()=>{ try{ (conf && level === 'danger' && cancelBtn ? cancelBtn : okBtn).focus(); }catch(e){} }, 30);
+    setTimeout(()=>{ try{ (conf && (level === 'danger' || job.focusCancel) && cancelBtn ? cancelBtn : okBtn).focus(); }catch(e){} }, 30);
   }
   function psAlert(msg, opts){ return new Promise(resolve => { psdQueue.push({ kind: 'alert', msg, level: opts && opts.level, resolve }); psdNext(); }); }
   const psNativeConfirm = window.confirm, psNativeAlert = window.alert;
   function psConfirm(msg, opts){
     // 시험·자동화가 window.confirm 을 바꿔 끼웠으면 그것을 쓴다
     if(window.confirm !== psNativeConfirm) return Promise.resolve(window.confirm(msg));
-    return new Promise(resolve => { psdQueue.push({ kind: 'confirm', msg, level: opts && opts.level, resolve }); psdNext(); });
+    return new Promise(resolve => { psdQueue.push({ kind: 'confirm', msg, level: opts && opts.level, focusCancel: !!(opts && opts.focusCancel), okText: opts && opts.okText, resolve }); psdNext(); });
   }
   try{
     window.alert = function(msg){ if(psIsToastable(msg)) showToast(msg); else psAlert(msg); };   // 예전 alert 처럼 기다리지 않고 순서대로 하나씩 띄운다
@@ -12009,13 +12015,26 @@ document.addEventListener('click', function(e){
 
   async function runSaveLoop(){
     saveInProgress = true;
+    let __loops = 0;
     do{
       savePending = false;
       const resolvers = pendingSaveResolvers;
       pendingSaveResolvers = [];
       let ok = false;
       try{
-        ok = await performSaveState();
+        // 감시: 저장이 25초 넘게 끝나지 않으면(iOS가 앱을 재워 저장소 연결이 죽은 경우 등) 실패로 처리하고 연결을 새로 연다.
+        // 이게 없으면 이 저장 하나가 영영 안 끝나 이후 모든 저장 요청이 줄 서서 기다리기만 했다.
+        let __wd = null;
+        const __timeout = new Promise((res)=>{ __wd = setTimeout(()=>res('__timeout__'), 25000); });
+        const __r = await Promise.race([performSaveState(), __timeout]);
+        clearTimeout(__wd);
+        if(__r === '__timeout__'){
+          ok = false; idbConn = null;
+          try{ setSaveIndicator('failed'); }catch(e2){}
+          try{ diagLog('save', '저장이 25초 넘게 끝나지 않아 중단하고 저장소 연결을 새로 엽니다'); }catch(e2){}
+          savePending = true;   // 연결을 새로 연 뒤 한 번 더
+          await new Promise(r => setTimeout(r, 1500));
+        } else ok = __r;
       } catch(e){
         console.error('saveState 큐 처리 중 오류:', e);
         ok = false;
@@ -12030,7 +12049,7 @@ document.addEventListener('click', function(e){
         });
       }
       resolvers.forEach((resolve)=> resolve(ok));
-    } while(savePending); // 저장하는 동안 새 요청이 들어왔다면 최신 상태로 한 번 더
+    } while(savePending && (++__loops < 3)); // 저장하는 동안 새 요청이 들어왔다면 최신 상태로 한 번 더(감시 재시도는 최대 3회)
     saveInProgress = false;
   }
 
@@ -12557,12 +12576,19 @@ document.addEventListener('click', function(e){
 
   // Push Engine: Sync Queue를 순서대로 백그라운드 처리
   async function processSyncQueue(){
-    if(syncProcessing) return { ok: false, reason: 'Sync already in progress' };
+    if(syncProcessing){
+      // 감시: 동기화가 3분 넘게 '처리 중'이면 네트워크 요청이 응답 없이 멈춘 것 — 표시를 풀어 다음 동기화가 돌게 한다
+      if(Date.now() - (window.__syncStartedAt || 0) > 180000){
+        try{ diagLog('sync', '동기화가 3분 넘게 끝나지 않아 처리 중 표시를 풀었습니다'); }catch(e){}
+        syncProcessing = false;
+      } else return { ok: false, reason: 'Sync already in progress' };
+    }
     if(!navigator.onLine || !supabaseClient || !supabaseSession){
       updateSyncStatusIndicator();
       return { ok: false, reason: 'Offline or unauthenticated' };
     }
     syncProcessing = true;
+    window.__syncStartedAt = Date.now();
     updateSyncStatusIndicator();
     console.log('[Sync] processing started...');
 
@@ -22873,8 +22899,12 @@ document.addEventListener('click', function(e){
       del.className = 'thumb-delete';
       del.textContent = '✕';
       del.title = '이 사진 삭제';
-      del.addEventListener('click', ()=>{
-        const [removed] = m.photos.splice(idx, 1);
+      del.addEventListener('click', async ()=>{
+        // 다운로드 단추와 멀리 떨어뜨려 두었고, 눌러도 바로 지우지 않고 한 번 더 묻는다(기본 선택은 취소). 지워도 휴지통에서 복원할 수 있다.
+        const okDel = await psConfirm('이 사진을 삭제할까요?\n(지점 ' + m.num + ' · 사진 ' + (idx+1) + ' — 휴지통으로 옮겨지며 나중에 복원할 수 있습니다)', { level: 'warn', focusCancel: true, okText: '삭제' });
+        if(!okDel) return;
+        const at = m.photos.indexOf(p); if(at < 0) return;
+        const [removed] = m.photos.splice(at, 1);
         try{ priorClearAutoGeo(m); }catch(e){}
         trash.push({ type:'photo', data: removed, markerId: m.id, markerNum: m.num, deletedAt: new Date().toISOString() });
         logActivity('사진 삭제', '지점 ' + m.num + ' 사진 (휴지통으로 이동)');
@@ -22887,8 +22917,9 @@ document.addEventListener('click', function(e){
       });
 
       actions.appendChild(dl);
-      actions.appendChild(del);
       top.appendChild(actions);
+      del.classList.add('thumb-delete-corner');   // 사진 오른쪽 아래 — 오른쪽 위의 다운로드 단추와 멀리
+      top.appendChild(del);
 
       if(!p.damages) p.damages = [];
       const damageBox = document.createElement('div');
@@ -25729,6 +25760,7 @@ document.addEventListener('click', function(e){
   document.addEventListener('visibilitychange', ()=>{
     if(document.visibilityState === 'hidden'){
       diagLog('lifecycle', 'visibilitychange: hidden', { saveInProgress });
+      window.__hiddenAt = Date.now();
       flushDiagLog();
       try{
         commitLiveToCurrentSite();
@@ -25745,6 +25777,23 @@ document.addEventListener('click', function(e){
       // 돌아오는 시점에 한 번 더 저장을 시도해두면 그 사이 못 끝낸 저장을 최대한
       // 빨리 만회할 수 있다.
       diagLog('lifecycle', 'visibilitychange: visible', { saveInProgress });
+      // 오래 백그라운드에 있다 돌아온 경우: iOS는 그동안 저장소 연결·네트워크 요청을 죽여 둔다(앱을 껐다 켜야 풀리던 증상).
+      // 연결을 새로 열고, 멈춘 표시를 풀고, 밀린 동기화를 다시 돌린다. 아주 오래(30분↑)였고 열려 있는 창·저장 중인 일이 없으면 화면을 새로 불러온다.
+      try{
+        const away = window.__hiddenAt ? (Date.now() - window.__hiddenAt) : 0;
+        if(away > 20000){
+          idbConn = null;
+          if(syncProcessing && Date.now() - (window.__syncStartedAt || 0) > 30000) syncProcessing = false;
+          diagLog('lifecycle', '장시간 뒤 복귀 — 저장소 연결 재설정', { awaySec: Math.round(away/1000) });
+          const anyModalOpen = Array.from(document.querySelectorAll('.modal-backdrop')).some(m => m.style.display && m.style.display !== 'none') || !!document.querySelector('.psd-overlay');
+          if(away > 30*60*1000 && !saveInProgress && !anyModalOpen){
+            diagLog('lifecycle', '30분 넘게 비웠다가 복귀 — 화면 새로고침');
+            setTimeout(()=>{ try{ location.reload(); }catch(e){} }, 300);
+            return;
+          }
+          setTimeout(()=>{ try{ if(navigator.onLine && supabaseClient && supabaseSession) processSyncQueue().catch(()=>{}); }catch(e){} }, 800);
+        }
+      }catch(e){ console.warn('복귀 복구 실패', e); }
       try{ saveState(); }catch(e){ console.warn('visible 복귀 저장 재시도 실패', e); }
     }
   });
