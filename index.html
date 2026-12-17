@@ -3807,7 +3807,7 @@ document.addEventListener('click', function(e){
   // 빌드 식별자 — service-worker.js 의 CACHE_NAME 과 함께 올린다. 진단로그의
   // "앱 시작" 항목에 찍혀서, 두 기기가 서로 다른 버전을 쓰고 있는지(=한쪽 PWA가
   // 옛 캐시를 물고 있는지) 바로 확인할 수 있다.
-  const PS_BUILD = 'v238';
+  const PS_BUILD = 'v239';
   try{ window.__PS_BUILD = PS_BUILD; }catch(e){}
   try{
     document.addEventListener('DOMContentLoaded', ()=>{
@@ -26270,17 +26270,41 @@ document.addEventListener('click', function(e){
   // 새로고침(또는 앱 완전히 종료 후 재실행)하기 전까지는 수정사항이 하나도 반영되지
   // 않는다 — 특히 오프라인 상태에서는 이 예전 JS가 그대로 계속 쓰이게 된다. 이 배너가
   // 없으면 사용자 입장에서는 "고쳤다고 했는데 여전히 그대로다"로 보일 수밖에 없다.
-  function showSwUpdateBanner(reg){
+  // 새 버전에 무엇이 바뀌었는지는 "새로 설치된 쪽"만 안다 — 이미 열려 있는 화면은 예전 코드라 알 수 없으므로,
+  // 배너를 띄울 때 배포된 release-notes.json 을 그때그때 받아 온다(항상 새로 받고, 못 받으면 일반 문구).
+  // 새 버전을 낼 때 release-notes.json 의 build·notes(3줄 이내)를 같이 고친다.
+  async function loadReleaseNotes(){
+    try{
+      const res = await fetch('./release-notes.json?ts=' + Date.now(), { cache:'no-store' });
+      if(!res.ok) return null;
+      const j = await res.json();
+      const notes = Array.isArray(j.notes) ? j.notes.map(x=>String(x).trim()).filter(Boolean).slice(0,3) : [];
+      return notes.length ? { build: String(j.build || ''), notes } : null;
+    }catch(e){ return null; }
+  }
+  async function showSwUpdateBanner(reg){
+    if(document.getElementById('swUpdateBanner')) return;
+    const rn = await loadReleaseNotes();
     if(document.getElementById('swUpdateBanner')) return;
     const bar = document.createElement('div');
     bar.id = 'swUpdateBanner';
-    bar.style.cssText = 'position:fixed; left:0; right:0; top:var(--sat); z-index:99999; background:var(--amber,#f0ad4e); color:var(--on-amber); padding:10px 14px; display:flex; gap:10px; align-items:center; justify-content:center; flex-wrap:wrap; font-size:13px; box-shadow:0 2px 8px rgba(0,0,0,.25);';
-    const span = document.createElement('span');
-    span.textContent = '⟳ 새 버전이 준비됐습니다(저장 안정성 개선 포함). 지금 조사 중인 내용은 자동 저장된 뒤 반영됩니다.';
+    bar.style.cssText = 'position:fixed; left:0; right:0; top:var(--sat); z-index:99999; background:var(--amber,#f0ad4e); color:var(--on-amber); padding:10px 14px; display:flex; flex-direction:column; gap:6px; font-size:13px; box-shadow:0 2px 8px rgba(0,0,0,.25);';
+    const head = document.createElement('div');
+    head.style.cssText = 'font-size:14px; font-weight:700;';
+    head.textContent = '⟳ 새 버전' + (rn && rn.build ? ' ' + rn.build : '');
+    bar.appendChild(head);
+    if(rn){
+      const ul = document.createElement('ul');
+      ul.style.cssText = 'margin:0; padding-left:18px; line-height:1.55;';
+      rn.notes.forEach(t=>{ const li = document.createElement('li'); li.textContent = t; ul.appendChild(li); });
+      bar.appendChild(ul);
+    }
+    const btns = document.createElement('div');
+    btns.style.cssText = 'display:flex; gap:8px;';
     const refreshBtn = document.createElement('button');
     refreshBtn.type = 'button';
     refreshBtn.textContent = '지금 새로고침';
-    refreshBtn.style.cssText = 'padding:6px 12px; border-radius:4px; border:none; background:var(--on-amber); color:#fff; cursor:pointer; font-weight:600;';
+    refreshBtn.style.cssText = 'padding:6px 12px; border-radius:6px; border:none; background:var(--on-amber); color:#fff; cursor:pointer; font-weight:600;';
     refreshBtn.addEventListener('click', async ()=>{
       try{ await saveState(); }catch(e){}
       location.reload();
@@ -26288,11 +26312,13 @@ document.addEventListener('click', function(e){
     const laterBtn = document.createElement('button');
     laterBtn.type = 'button';
     laterBtn.textContent = '나중에';
-    laterBtn.style.cssText = 'padding:6px 12px; border-radius:4px; border:1px solid var(--on-amber); background:transparent; color:var(--on-amber); cursor:pointer;';
+    laterBtn.style.cssText = 'padding:6px 12px; border-radius:6px; border:1px solid var(--on-amber); background:transparent; color:var(--on-amber); cursor:pointer;';
     laterBtn.addEventListener('click', ()=> bar.remove());
-    bar.appendChild(span); bar.appendChild(refreshBtn); bar.appendChild(laterBtn);
+    btns.appendChild(refreshBtn); btns.appendChild(laterBtn);
+    bar.appendChild(btns);
     document.body.appendChild(bar);
   }
+  try{ window.__psShowUpdateBanner = showSwUpdateBanner; }catch(e){}   // 시험용
 
   if('serviceWorker' in navigator){
     window.addEventListener('load', ()=>{
