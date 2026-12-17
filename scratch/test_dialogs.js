@@ -43,7 +43,7 @@ const body = `${constLine('PSD_DANGER')}
 ${constLine('PSD_WARN')}
 ${html.slice(a, b)}
 return { psdEscape, psdEmph, psdLevelOf, psdFormat };`;
-const t = new Function(body)();
+const t = new Function('window', 'document', body)({}, {});   // 알림 조각(toast)이 window 를 만지므로 빈 껍데기를 넘긴다
 const lv = (m, k) => t.psdLevelOf(m, k || 'alert');
 check('수준: 지우기·되돌릴 수 없음 → danger', lv('이 기기에만 있는 지점 5개가 사라집니다.', 'confirm') === 'danger' && lv('완전히 삭제하면 되돌릴 수 없습니다. 계속할까요?', 'confirm') === 'danger');
 check('수준: ⚠·실패·오류·확인되지 않음 → warn', lv('⚠ 백업이 확인되지 않았습니다') === 'warn' && lv('저장에 실패했습니다') === 'warn' && lv('아직 확인되지 않은 항목') === 'warn');
