@@ -3776,7 +3776,7 @@ document.addEventListener('click', function(e){
   // 빌드 식별자 — service-worker.js 의 CACHE_NAME 과 함께 올린다. 진단로그의
   // "앱 시작" 항목에 찍혀서, 두 기기가 서로 다른 버전을 쓰고 있는지(=한쪽 PWA가
   // 옛 캐시를 물고 있는지) 바로 확인할 수 있다.
-  const PS_BUILD = 'v228';
+  const PS_BUILD = 'v229';
   try{ window.__PS_BUILD = PS_BUILD; }catch(e){}
   try{
     document.addEventListener('DOMContentLoaded', ()=>{
@@ -5594,14 +5594,56 @@ document.addEventListener('click', function(e){
     sbToday.textContent = '오늘 조사 ' + count + '건';
   }
 
+  // ---- GPS 감시·신선도 (v229) ----
+  // 위치(lastGps)는 감시가 끊기면 옛 값이 그대로 남는다. 아래 규칙으로 다룬다:
+  //  · 복귀·다시연결 시 감시를 새로 등록, 오류는 종류별로 안내, 상태줄에 "n초 전" 표시
+  //  · 쓰기 직전에 gpsFreshOrRefresh()로 60초 넘은 위치면 한 번 새로 받아 본다(가만히 서 있어
+  //    감시가 새 값을 안 주는 경우도 있어, 오래됐다고 바로 버리지 않는다)
+  const GPS_MAX_AGE_MS = 60000;
+  let gpsErr = null;          // { code, at }
+  let gpsHiddenAt = 0;
+  let _gpsRefreshing = null;  // 진행 중인 1회 위치 요청
+  let _gpsRefreshFailAt = 0;  // 마지막 새로받기 실패 시각(연달아 기다리지 않게)
+
+  function gpsAgeMs(){ return lastGps && lastGps.timestamp ? Math.max(0, Date.now() - lastGps.timestamp) : Infinity; }
+  function gpsAgeText(ms){ const s = Math.round(ms/1000); return s < 60 ? s + '초 전' : Math.round(s/60) + '분 전'; }
+
   function updateGpsStatusText(){
+    const errLabel = gpsErr ? ({ 1:'GPS 꺼짐(권한 확인)', 2:'GPS 신호 없음', 3:'GPS 응답 지연' }[gpsErr.code] || 'GPS 오류') : '';
     if(!lastGps){
-      sbGps.textContent = 'GPS 확인 중…';
-      sbGps.className = 'sb-item';
+      sbGps.textContent = gpsErr ? '⚠ ' + errLabel + ' · 눌러서 다시 연결' : 'GPS 확인 중…';
+      sbGps.className = 'sb-item' + (gpsErr ? ' err' : '');
       return;
     }
-    sbGps.textContent = '📍 ' + lastGps.lat.toFixed(5) + ', ' + lastGps.lng.toFixed(5) + ' (±' + Math.round(lastGps.accuracy) + 'm)';
-    sbGps.className = 'sb-item ok';
+    const age = gpsAgeMs();
+    const errNewer = !!(gpsErr && gpsErr.at > lastGps.timestamp);
+    let t = '📍 ' + lastGps.lat.toFixed(5) + ', ' + lastGps.lng.toFixed(5) + ' (±' + Math.round(lastGps.accuracy) + 'm)';
+    if(age >= 10000) t += ' · ' + gpsAgeText(age);
+    if(errNewer) t = '⚠ ' + errLabel + ' · 마지막 위치 ' + gpsAgeText(age) + ' · 눌러서 다시 연결';
+    sbGps.textContent = t;
+    sbGps.className = 'sb-item ' + ((age > GPS_MAX_AGE_MS || errNewer) ? 'err' : 'ok');
+  }
+
+  function applyGpsFix(pos){
+    lastGps = {
+      lat: pos.coords.latitude,
+      lng: pos.coords.longitude,
+      accuracy: pos.coords.accuracy,
+      altitude: pos.coords.altitude,
+      heading: pos.coords.heading,
+      speed: pos.coords.speed,
+      timestamp: pos.timestamp
+    };
+    gpsErr = null;
+    updateGpsStatusText();
+    if(currentMode === 'map'){ updateLiveLocationOnMap(); }
+    recordTrackPoint(lastGps);
+  }
+
+  function onGpsError(err, source){
+    gpsErr = { code: err && err.code, at: Date.now() };
+    try{ diagLog('gps', 'GPS 오류(' + source + ')', { code: err && err.code, message: err && err.message, lastFixAgeSec: lastGps ? Math.round(gpsAgeMs()/1000) : null }); }catch(e){}
+    updateGpsStatusText();
   }
 
   let gpsWatchId = null;
@@ -5611,24 +5653,72 @@ document.addEventListener('click', function(e){
       try{ navigator.geolocation.clearWatch(gpsWatchId); }catch(e){}
       gpsWatchId = null;
     }
-    gpsWatchId = navigator.geolocation.watchPosition((pos)=>{
-      lastGps = {
-        lat: pos.coords.latitude,
-        lng: pos.coords.longitude,
-        accuracy: pos.coords.accuracy,
-        altitude: pos.coords.altitude,
-        heading: pos.coords.heading,
-        speed: pos.coords.speed,
-        timestamp: pos.timestamp
-      };
-      updateGpsStatusText();
-      if(currentMode === 'map'){ updateLiveLocationOnMap(); }
-      recordTrackPoint(lastGps);
-    }, ()=>{
-      sbGps.textContent = 'GPS 권한 없음';
-      sbGps.className = 'sb-item err';
-    }, { enableHighAccuracy:true, maximumAge:10000, timeout:20000 });
+    gpsWatchId = navigator.geolocation.watchPosition(applyGpsFix, (err)=>onGpsError(err, 'watch'),
+      { enableHighAccuracy:true, maximumAge:10000, timeout:20000 });
   }
+
+  // 위치를 쓰기 직전에 부른다. 반환: { gps, stale, ageMs } 또는 null(위치를 한 번도 못 받음)
+  //  stale=true 이면 새로 받기에 실패한 채 60초 넘은 옛 위치다.
+  async function gpsFreshOrRefresh(){
+    if(lastGps && gpsAgeMs() <= GPS_MAX_AGE_MS) return { gps: lastGps, stale: false, ageMs: gpsAgeMs() };
+    if(navigator.geolocation && (_gpsRefreshing || Date.now() - _gpsRefreshFailAt > 30000)){
+      if(!_gpsRefreshing){
+        _gpsRefreshing = new Promise((resolve)=>{
+          navigator.geolocation.getCurrentPosition(
+            (pos)=>{ applyGpsFix(pos); resolve(true); },
+            (err)=>{ _gpsRefreshFailAt = Date.now(); onGpsError(err, 'refresh'); resolve(false); },
+            { enableHighAccuracy:true, maximumAge:0, timeout:6000 }
+          );
+        }).finally(()=>{ _gpsRefreshing = null; });
+      }
+      await _gpsRefreshing;
+    }
+    if(!lastGps) return null;
+    const age = gpsAgeMs();
+    return { gps: lastGps, stale: age > GPS_MAX_AGE_MS, ageMs: age };
+  }
+
+  // 사진에 자동으로 붙일 위치: 신선한 것만. 못 받으면 null(틀린 좌표보다 없는 편이 낫다)
+  async function gpsForPhoto(){
+    const r = await gpsFreshOrRefresh();
+    if(r && !r.stale) return r.gps;
+    try{ diagLog('gps', '사진에 붙일 최신 위치 없음 — 좌표 없이 저장', { ageSec: r ? Math.round(r.ageMs/1000) : null }); }catch(e){}
+    return null;
+  }
+
+  // 버튼으로 위치를 쓰는 곳: 위치 없음/오래됨이면 안내·확인. 쓸 수 있으면 gps, 아니면 null
+  async function gpsForAction(){
+    const r = await gpsFreshOrRefresh();
+    if(!r){ alert('아직 GPS 위치를 확인하지 못했습니다. 잠시 후 다시 시도해주세요.'); return null; }
+    if(r.stale){
+      const ok = await psConfirm('최신 위치를 받지 못했습니다. ' + gpsAgeText(r.ageMs) + '의 위치입니다.\n(걸어서 이동했다면 틀린 위치일 수 있습니다) 그래도 사용할까요?');
+      if(!ok) return null;
+      try{ diagLog('gps', '오래된 위치를 사용자 확인 후 사용', { ageSec: Math.round(r.ageMs/1000) }); }catch(e){}
+    }
+    return r.gps;
+  }
+
+  try{ window.__psGps = { fresh: gpsFreshOrRefresh, forPhoto: gpsForPhoto, resetFail: ()=>{ _gpsRefreshFailAt = 0; } }; }catch(e){}   // 자동 시험용(읽기 전용 진입점)
+
+  // 백그라운드에서 돌아오면 감시를 새로 등록한다(10초 이상 비웠을 때만)
+  document.addEventListener('visibilitychange', ()=>{
+    if(document.visibilityState === 'hidden'){ gpsHiddenAt = Date.now(); return; }
+    const away = gpsHiddenAt ? Date.now() - gpsHiddenAt : 0;
+    if(away > 10000 && gpsWatchId != null){
+      try{ diagLog('gps', '복귀 — GPS 감시 재등록', { awaySec: Math.round(away/1000), lastFixAgeSec: lastGps ? Math.round(gpsAgeMs()/1000) : null }); }catch(e){}
+      startGpsWatch();
+    }
+    updateGpsStatusText();
+  });
+  window.addEventListener('pageshow', (e)=>{ if(e.persisted && gpsWatchId != null) startGpsWatch(); });
+  setInterval(()=>{ if(document.visibilityState === 'visible') updateGpsStatusText(); }, 5000);
+  sbGps.style.cursor = 'pointer';
+  sbGps.addEventListener('click', ()=>{
+    if(lastGps && !gpsErr && gpsAgeMs() < GPS_MAX_AGE_MS) return;   // 정상일 땐 아무 일 없음
+    gpsErr = null; _gpsRefreshFailAt = 0;
+    sbGps.textContent = 'GPS 다시 연결 중…';
+    startGpsWatch();
+  });
 
   function recordTrackPoint(gps){
     if(!currentSiteId) return;
@@ -19966,11 +20056,12 @@ document.addEventListener('click', function(e){
   async function assignCurrentGpsToMarker(markerId){
     const m = markers.find(x => x.id === markerId);
     if(!m) return;
-    if(!lastGps){ alert('아직 GPS 위치를 확인하지 못했습니다. 잠시 후 다시 시도해주세요.'); return; }
-    if(!await psConfirm('현재 GPS 위치(오차 ±' + Math.round(lastGps.accuracy) + 'm)를 이 지점에 기록할까요?\n(도면 위치는 그대로 유지되며 바뀌지 않습니다)')) return;
-    m.lat = lastGps.lat;
-    m.lng = lastGps.lng;
-    m.gps = Object.assign({}, lastGps);
+    const _g = await gpsForAction();
+    if(!_g) return;
+    if(!await psConfirm('현재 GPS 위치(오차 ±' + Math.round(_g.accuracy) + 'm)를 이 지점에 기록할까요?\n(도면 위치는 그대로 유지되며 바뀌지 않습니다)')) return;
+    m.lat = _g.lat;
+    m.lng = _g.lng;
+    m.gps = Object.assign({}, _g);
     if(!m.locationSource || m.locationSource === 'manual') m.locationSource = 'device-gps';
     logActivity('GPS 수동 기록', '지점 ' + m.num + ' (도면 위치는 변경되지 않음)');
     renderLog();
@@ -21171,14 +21262,18 @@ document.addEventListener('click', function(e){
   tabMapMode.addEventListener('click', ()=> switchMode('map'));
 
   btnAddAtGps.addEventListener('click', ()=>{
-    if(!lastGps){ alert('아직 GPS 위치를 확인하지 못했습니다. 잠시 후 다시 시도해주세요.'); return; }
-    const _createGpsPoint = ()=>{
-      const marker = newMarkerBase({ lat: lastGps.lat, lng: lastGps.lng }, 'device-gps');
-      lastPointAction = { type:'create', markerId: marker.id };
-      commitNewMarker(marker);
+    // 위치가 신선하면 예전처럼 같은 클릭 안에서 바로 실행한다(지점 생성 뒤 카메라가 사용자 터치 안에서 열려야 해서 await 를 앞에 두지 않는다).
+    const run = (g)=>{
+      const _createGpsPoint = ()=>{
+        const marker = newMarkerBase({ lat: g.lat, lng: g.lng }, 'device-gps');
+        lastPointAction = { type:'create', markerId: marker.id };
+        commitNewMarker(marker);
+      };
+      if(needsReopenConfirm()){ askReopenThen(_createGpsPoint); return; }
+      _createGpsPoint();
     };
-    if(needsReopenConfirm()){ askReopenThen(_createGpsPoint); return; }
-    _createGpsPoint();
+    if(lastGps && gpsAgeMs() <= GPS_MAX_AGE_MS){ run(lastGps); return; }
+    gpsForAction().then(g=>{ if(g) run(g); });   // 오래됐으면 새로 받아 보고, 안 되면 확인창
   });
 
   btnRecenterMap.addEventListener('click', ()=>{
@@ -22390,7 +22485,8 @@ document.addEventListener('click', function(e){
     ctx.drawImage(video, 0, 0, w, h);
     const dataUrl = captureCanvas.toDataURL('image/jpeg', 0.92);
     captureCanvas.width = captureCanvas.height = 0;   // v129: 촬영 프레임 캔버스 메모리를 바로 돌려줌 (다음 촬영 때 다시 크기를 잡는다)
-    const deviceExif = lastGps ? { lat:lastGps.lat, lng:lastGps.lng, altitude:lastGps.altitude, direction:lastGps.heading, speed:lastGps.speed, source:'DEVICE_GPS' } : null;
+    const _g = await gpsForPhoto();
+    const deviceExif = _g ? { lat:_g.lat, lng:_g.lng, altitude:_g.altitude, direction:_g.heading, speed:_g.speed, source:'DEVICE_GPS' } : null;
     await addPhoto(activeMarkerId, dataUrl, deviceExif, { autoDamage: true });
     renderCaptureStrip(activeMarkerId);
     // addPhoto가 저장까지 끝날 때까지 기다리는 동안(느린 기기에서 몇 초 걸릴 수
@@ -22460,15 +22556,18 @@ document.addEventListener('click', function(e){
       // 계속 추적 중인 기기 GPS(lastGps)로 보완한다. 기존 실시간 카메라(WebRTC, btnShoot)
       // 촬영 경로가 항상 하던 동작과 동일하게 맞춰서, 사진첩 선택/iOS 카메라 앱 경로에서도
       // "도면에 지점을 찍으면 지도에도 자동으로 위치가 잡히는" 기존 기능이 그대로 유지되게 한다.
-      if((!exif || exif.lat == null || exif.lng == null) && lastGps){
-        exif = Object.assign({}, exif, {
-          lat: lastGps.lat,
-          lng: lastGps.lng,
-          altitude: (exif && exif.altitude != null) ? exif.altitude : lastGps.altitude,
-          direction: (exif && exif.direction != null) ? exif.direction : lastGps.heading,
-          speed: (exif && exif.speed != null) ? exif.speed : lastGps.speed,
-          source: 'DEVICE_GPS'
-        });
+      if(!exif || exif.lat == null || exif.lng == null){
+        const _g = await gpsForPhoto();   // v229: 60초 넘은 옛 위치는 붙이지 않는다(좌표 없이 저장)
+        if(_g){
+          exif = Object.assign({}, exif, {
+            lat: _g.lat,
+            lng: _g.lng,
+            altitude: (exif && exif.altitude != null) ? exif.altitude : _g.altitude,
+            direction: (exif && exif.direction != null) ? exif.direction : _g.heading,
+            speed: (exif && exif.speed != null) ? exif.speed : _g.speed,
+            source: 'DEVICE_GPS'
+          });
+        }
       }
       const dataUrl = await fileToDataUrl(file, 1800);
       if(!dataUrl) continue;
