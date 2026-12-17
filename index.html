@@ -3807,7 +3807,7 @@ document.addEventListener('click', function(e){
   // 빌드 식별자 — service-worker.js 의 CACHE_NAME 과 함께 올린다. 진단로그의
   // "앱 시작" 항목에 찍혀서, 두 기기가 서로 다른 버전을 쓰고 있는지(=한쪽 PWA가
   // 옛 캐시를 물고 있는지) 바로 확인할 수 있다.
-  const PS_BUILD = 'v239';
+  const PS_BUILD = 'v240';
   try{ window.__PS_BUILD = PS_BUILD; }catch(e){}
   try{
     document.addEventListener('DOMContentLoaded', ()=>{
@@ -14622,7 +14622,9 @@ document.addEventListener('click', function(e){
         });
         ['pointerup', 'pointerleave', 'pointercancel'].forEach(ev => L.DomEvent.on(a, ev, clear));
         L.DomEvent.on(a, 'click', (e) => {
-          L.DomEvent.preventDefault(e);
+          // v240: 클릭을 여기서 끝낸다(지도까지 올라가지 않게). 단추 안의 아이콘(svg)이 누르는 도중 바뀌면, 클릭 대상이 화면에서 떨어져
+          // 레이플릿이 "단추 위 클릭"인 줄 모르고 지도를 눌린 것으로 처리해 지점이 생기고 사진촬영이 켜지던 문제.
+          L.DomEvent.stop(e);
           if(longDone){ longDone = false; return; }
           setBaseMap(baseMapKind === 'vw' ? 'osm' : 'vw');
         });
