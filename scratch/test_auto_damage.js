@@ -11,7 +11,7 @@ check('PS_BUILD v118 이상', /const PS_BUILD = 'v(11[8-9]|1[2-9]\d|[2-9]\d\d)'/
 check('촬영 직후 사진 표시용 집합(freshPhotoIds)이 메모리에만 있음 (저장 데이터에 들어가지 않음)', html.includes('const freshPhotoIds = new Set();') && !/photoObj\.fresh|p\.fresh/.test(html));
 check('addPhoto 는 autoDamage 옵션일 때만 표시함 (사진첩 가져오기 등 다른 경로는 영향 없음)', html.includes('if(opts && opts.autoDamage) freshPhotoIds.add(photoId);'));
 check('실시간 카메라 촬영·카메라앱/사진 선택 촬영 두 경로 모두 autoDamage 로 호출', html.includes('await addPhoto(activeMarkerId, dataUrl, deviceExif, { autoDamage: true });') && html.includes('await addPhoto(activeMarkerId, dataUrl, exif, { autoDamage: true });'));
-check('상세창은 보고 있는 사진에서만, 손상이 없을 때만, 조회전용이 아닐 때만 자동 추가하고 사진당 한 번만 함', html.includes('if(freshPhotoIds.has(p.id) && idx === previewSelIdx){') && html.includes('freshPhotoIds.delete(p.id);') && html.includes("if(!p.damages.length && !document.body.classList.contains('viewer-mode')) addDamageBtn.click();"));
+check('상세창은 보고 있는 사진에서만, 손상이 없을 때만, 조회전용이 아닐 때만 자동 추가하고 사진당 한 번만 함', html.includes('if(freshPhotoIds.has(p.id) && idx === previewSelIdx){') && html.includes('freshPhotoIds.delete(p.id);') && html.includes("if(!p.damages.length && !_hasPriorRec && !document.body.classList.contains('viewer-mode')) addDamageBtn.click();"));
 check('자동 추가는 기존 "+ 손상 추가" 버튼 동작을 그대로 사용 (저장·기록목록 갱신 경로 동일)', html.includes("addDamageBtn.click();") );
 check('v122: 자동 검수 "손상정보 미입력" — 빈 손상 기록(손상명·부위 없음)만 있는 사진도 미입력으로 셈 (부위만 있으면 상태양호로 입력된 것)', html.includes("const hasDamage = !!(p.damages && p.damages.some(d => d && (d.damageType || d.component)));"));
 check('v122: 지점 상태 점도 부위만 있는 기록(상태양호)은 입력된 것으로 봄', html.includes("allDamages.every(d => !d.damageType && !d.component)) return 'status-warn';"));

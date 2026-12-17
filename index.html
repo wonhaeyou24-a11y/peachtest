@@ -3801,7 +3801,7 @@ document.addEventListener('click', function(e){
   // 빌드 식별자 — service-worker.js 의 CACHE_NAME 과 함께 올린다. 진단로그의
   // "앱 시작" 항목에 찍혀서, 두 기기가 서로 다른 버전을 쓰고 있는지(=한쪽 PWA가
   // 옛 캐시를 물고 있는지) 바로 확인할 수 있다.
-  const PS_BUILD = 'v232';
+  const PS_BUILD = 'v233';
   try{ window.__PS_BUILD = PS_BUILD; }catch(e){}
   try{
     document.addEventListener('DOMContentLoaded', ()=>{
@@ -5788,6 +5788,14 @@ document.addEventListener('click', function(e){
     const tag = String((site && site.id) || '').slice(-4);
     return 'EX-DMG-' + String(num).padStart(3, '0') + (tag ? '-' + tag : '');
   }
+  // 지점의 손상기록은 사진 아래(photo.damages)에 있고, 예전 형식은 지점 아래(m.damages)에도 있다 — 둘 다 같은 순회로 다룬다(같은 객체는 한 번만).
+  function forEachMarkerDamage(m, fn){
+    if(!m) return;
+    const seen = new Set();
+    const visit = d => { if(d && typeof d === 'object' && !seen.has(d)){ seen.add(d); fn(d); } };
+    (m.damages || []).forEach(visit);
+    (m.photos || []).forEach(p => ((p && p.damages) || []).forEach(visit));
+  }
   const EX_DMG_OWN_ID_RE = /^EX-DMG-\d+(-[a-z0-9]+)?$/i;
   // 예전 번호(EX-DMG-001)가 다른 시설물과 겹쳤을 때, 이 쪽 번호표를 새로 만들고 손상기록의 기존손상 연결도 따라 바꾼다.
   function renameExistingDamageId(site, ed){
@@ -5799,7 +5807,7 @@ document.addEventListener('click', function(e){
     while(used.has(nid)) nid += Math.random().toString(36).slice(2, 4);
     ed.id = nid;
     (site.markers || []).forEach(m=>{
-      (m && m.damages || []).forEach(d=>{ if(d && d.existingDamageId === old) d.existingDamageId = nid; });
+      forEachMarkerDamage(m, d=>{ if(d.existingDamageId === old) d.existingDamageId = nid; });
     });
     return nid;
   }
@@ -5819,8 +5827,8 @@ document.addEventListener('click', function(e){
     (site.markers || []).forEach(m=>{
       if(!m) return;
       m.id = genId();
-      (m.damages || []).forEach(d=>{
-        if(d && d.existingDamageId && edMap.has(d.existingDamageId)) d.existingDamageId = edMap.get(d.existingDamageId);
+      forEachMarkerDamage(m, d=>{
+        if(d.existingDamageId && edMap.has(d.existingDamageId)) d.existingDamageId = edMap.get(d.existingDamageId);
       });
     });
     return site;
@@ -16796,6 +16804,19 @@ document.addEventListener('click', function(e){
     };
   })();
 
+  // 백업 파일에 시설물 정보를 담고 푸는 규칙. 지점·도면·사진처럼 따로 담는 것, 새 시설물로 불러올 때 새로 정해야 하는 것(번호·소속·작성자),
+  // 기록·휴지통·이동경로처럼 기기 안의 부수 기록은 빼고, 나머지 시설물 정보는 전부 그대로 옮긴다(앞으로 늘어나는 항목도 자동으로 포함).
+  const WORK_BACKUP_SKIP = new Set(['id','name','savedAt','baseImageSrc','baseImageRef','markers','nextNum','drawings','currentDrawingId','projectId','createdBy','revision','mode','trash','activityLog','trackLog','unassignedPhotos','_drawingsMigrated']);
+  function workBackupFacilityInfo(site){
+    const out = {};
+    if(!site) return out;
+    Object.keys(site).forEach(k=>{
+      if(WORK_BACKUP_SKIP.has(k) || typeof site[k] === 'function' || site[k] === undefined) return;
+      try{ out[k] = JSON.parse(JSON.stringify(site[k])); }catch(e){}
+    });
+    return out;
+  }
+
   btnSaveWork.addEventListener('click', async ()=>{
     moreModal.style.display = 'none';
     if(!baseImageSrc){ alert('백업할 현재 시설물 작업이 없습니다.'); return; }
@@ -16807,11 +16828,12 @@ document.addEventListener('click', function(e){
     await psProgress.nextPaint();
     const payload = {
       type: 'point-shot-work',
-      version: 2,
+      version: 3,
       name: currentSiteName() || '시설물',
       savedAt: new Date().toISOString(),
       baseImageSrc, markers, nextNum,
-      drawings, currentDrawingId
+      drawings, currentDrawingId,
+      facility: workBackupFacilityInfo(currentSiteObj())   // v233: 종류·형식·제원·기준점·기존손상 등 시설물 정보 (v2 이전 파일엔 없음)
     };
     const blob = new Blob([JSON.stringify(payload)], { type:'application/json' });
     const now = new Date();
@@ -19522,6 +19544,9 @@ document.addEventListener('click', function(e){
           nextNum: data.nextNum || 1,
           projectId: currentProjectId
         };
+        if(data.facility && typeof data.facility === 'object'){
+          Object.keys(data.facility).forEach(k=>{ if(!WORK_BACKUP_SKIP.has(k)) site[k] = data.facility[k]; });   // v233: 시설물 정보 복원 (옛 백업 파일은 이 항목이 없다)
+        }
         if(data.drawings && data.drawings.length){
           site.drawings = data.drawings;
           site.currentDrawingId = data.currentDrawingId || data.drawings[0].id;
@@ -23251,7 +23276,7 @@ document.addEventListener('click', function(e){
         const site = currentSiteObj();
         const stdList = site ? resolveDamageStandard(site.facilityType, site.facilityForm) : null;
         const usingStandard = !!(stdList && stdList.length);
-        const baseTypes = usingStandard ? stdList.map(x=>x.damageType).filter(Boolean) : DAMAGE_TYPES.filter(t=>t!=='기타');
+        const baseTypes = usingStandard ? Array.from(new Set(stdList.map(x=>x.damageType).filter(Boolean))) : DAMAGE_TYPES.filter(t=>t!=='기타');   // v233: 기준 목록에 같은 손상명이 두 번 있어도 칩은 한 번만
         const typeOptions = baseTypes.concat(customDamageTypes.filter(t => !baseTypes.includes(t))).concat(['기타']);
         // 부위(component) 목록은 손상이 아니라 시설물 종류+형식이 결정한다 —
         // 기존 STANDARD_DB/손상마스터의 각 손상항목이 갖고 있는 component 값들을 등장 순서대로 모아

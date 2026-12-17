@@ -33,7 +33,7 @@ check('기록목록 썸네일(카드·표)은 저장소에서 읽어 연결 (laz
 check('촬영창 사진 줄은 저장소에서 읽어 연결', /setImgFromStore\(img, p\);\s*\/\/ 저장소의 사진을 바로 연결/.test(html));
 check('지점 상세 사진 선택 줄 썸네일도 저장소에서 읽어 연결', html.includes('setImgFromStore(timg, tp);'));
 check('주석 열기: 메모리에 없으면 먼저 읽어 온 뒤 엶', html.includes('if(!p.src){ ensurePhotoSrc(p).then(ok => { if(ok) openAnnotate(markerId, photoIndex); }); return; }'));
-check('다운로드 버튼: 먼저 읽어 온 뒤 내려받음', html.includes("ensurePhotoSrc(p).then(ok => { if(ok) downloadDataUrl(p.src,"));
+check('다운로드 버튼: 먼저 읽어 온 뒤 내려받음', html.includes("downloadPhotoOriginal(()=>photoBlobForExport(p),"));
 check('ZIP 내보내기: 기기 저장소의 파일을 그대로 담음 (photoBlobForExport)', html.includes('const zipBlob = await photoBlobForExport(p);'));
 check('Word 내보내기: 지점 하나씩 사진을 올렸다 내려놓음', html.includes('const releaseMarkerPhotos = await hydrateMarkerTemporarily(m);') && html.includes('releaseMarkerPhotos();'));
 check('팀원 자료 가져온 뒤 사진 받기: 저장소에 없는 사진만, 한 지점씩 받고 내려놓음', html.includes('for(const m of needHydrate){ const release = await hydrateMarkerTemporarily(m); release(); }'));

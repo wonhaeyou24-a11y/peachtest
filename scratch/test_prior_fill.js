@@ -56,7 +56,7 @@ app.whenReady().then(async () => {
     check('규모가 전차값으로 칸에 들어간다 (폭 63 · 길이 0.15)', vals.includes('63.0') && vals.includes('0.15'), JSON.stringify(vals));
     check('마스터 반영 요청 상자가 나오지 않는다', !/마스터 반영 요청/.test(txt));
     check('전차 연결 줄이 한 줄로 짧다', /전차 연결 · 전차값 그대로/.test(txt) && !/달라진 것만/.test(txt));
-    await js(`(() => { const b = document.querySelector('.thumb-delete'); if (b) b.click(); return true; })()`);
+    await js(`(() => { window.confirm = () => true; const b = document.querySelector('.thumb-delete'); if (b) b.click(); return true; })()`);   // v224: 사진 삭제에 확인창이 생김 → 시험은 자동 승인
     await sleep(1000);
     const saved = await js(`new Promise((res) => { const r = indexedDB.open('point-shot-db'); r.onsuccess = () => { const q = r.result.transaction('kv').objectStore('kv').get('point-shot-sites-v1'); q.onsuccess = () => { const v = q.result; const ms = ((v.sites || [])[0] || {}).markers || []; res(JSON.stringify(ms.map(m => [m.id, m.lat, (m.photos || []).length, m.priorId]))); }; }; })`);
     console.log('SAVED', saved);
