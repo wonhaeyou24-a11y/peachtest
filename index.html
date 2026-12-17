@@ -930,6 +930,25 @@
   .log-item:last-child{ border-bottom:none; }
   /* MOBILE UI 명령문 섹션16·17: 기록목록 한 줄 압축(모바일 전용). 각 칸은
      flex-shrink/grow와 min-width:0+ellipsis로 절대 2줄로 안 넘어가게 한다. */
+  /* v231 사진 카드 모양 기록목록 */
+  .log-tc{ display:flex; gap:8px; padding:7px; margin:6px; background:var(--panel); border:1px solid var(--line); border-radius:10px; align-items:stretch; cursor:pointer; }
+  .log-tc.selected{ background: rgba(46,109,164,0.10); box-shadow: inset 0 0 0 2px #2E6DA4; }
+  .log-tc .tc-th{ width:78px; height:78px; border-radius:6px; background:#c9d1d6; position:relative; flex:none; overflow:hidden; align-self:center; }
+  .log-tc .tc-th img{ width:100%; height:100%; object-fit:cover; display:block; }
+  .log-tc .tc-badge{ position:absolute; left:3px; top:3px; background:rgba(0,0,0,0.72); color:#fff; border-radius:5px; padding:0 5px; font-size:10px; display:flex; align-items:center; gap:3px; }
+  .log-tc .tc-tx{ flex:1; min-width:0; display:flex; flex-direction:column; gap:2px; justify-content:center; }
+  .log-tc .tc-r{ display:flex; gap:6px; font-size:12px; line-height:1.35; }
+  .log-tc .tc-k{ color:var(--muted); width:30px; flex:none; }
+  .log-tc .tc-v{ flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .log-tc .tc-v.tc-b{ font-weight:600; font-size:13px; }
+  .log-tc .tc-v.tc-warn{ color:var(--danger); }
+  .log-tc .tc-rt{ display:flex; flex-direction:column; justify-content:space-between; flex:none; width:54px; }
+  .log-tc .tc-time{ text-align:right; font-family:'JetBrains Mono', monospace; font-size:12px; font-weight:600; }
+  .log-tc .tc-time.none{ color:var(--muted); font-weight:400; }
+  .log-tc .tc-bt{ display:flex; flex-direction:column; gap:5px; }
+  .log-tc .tc-bt button{ border:1px solid var(--line); border-radius:6px; padding:5px 0; font-size:12px; background:var(--panel); color:var(--text); min-height:30px; }
+  .log-tc .tc-bt .tc-del{ border-color:var(--danger); color:var(--danger); }
+  #btnLogCardMode.active{ background:var(--amber-dim); border-color:var(--amber); color:var(--amber-text); }
   .log-item-mobile{
     display:flex;
     align-items:center;
@@ -2817,6 +2836,7 @@ body{ background:#fff; background-image:none; }
     <div class="side-head">
       <span style="display:flex; align-items:center; gap:6px;"><span class="side-title">기록 목록</span>
         <button class="ghost icon-btn" id="btnToggleLogFilter" title="검색 · 중요도 필터" style="padding:2px 7px; font-size:12px;">🔍</button>
+        <button class="ghost icon-btn" id="btnLogCardMode" title="목록 모양 바꾸기: 한 줄 목록 ↔ 사진 카드" style="padding:2px 7px; font-size:12px;">🖼 사진형</button>
         <button class="ghost icon-btn" id="btnToggleLogTable" title="표로 보기 (사진 포함 · 보고서 참고자료용)" style="padding:2px 7px; font-size:12px; display:none;">▦ 표로</button>
         <button class="ghost icon-btn" id="btnCopyAllLog" title="목록 전체를 표 형식(탭 구분)으로 복사 — 엑셀·워드에 바로 붙여넣기" style="padding:2px 7px; font-size:12px; display:none;">📋 전체 복사</button>
         <button class="ghost icon-btn" id="btnPriorSurvey" title="전차 손상 체크리스트 — 전차 사진을 보면서 조사" style="padding:2px 7px; font-size:12px; display:none;">📋 전차손상</button>
@@ -3780,7 +3800,7 @@ document.addEventListener('click', function(e){
   // 빌드 식별자 — service-worker.js 의 CACHE_NAME 과 함께 올린다. 진단로그의
   // "앱 시작" 항목에 찍혀서, 두 기기가 서로 다른 버전을 쓰고 있는지(=한쪽 PWA가
   // 옛 캐시를 물고 있는지) 바로 확인할 수 있다.
-  const PS_BUILD = 'v230';
+  const PS_BUILD = 'v231';
   try{ window.__PS_BUILD = PS_BUILD; }catch(e){}
   try{
     document.addEventListener('DOMContentLoaded', ()=>{
@@ -3936,6 +3956,21 @@ document.addEventListener('click', function(e){
   let logFilterPrior = false;   // 전차 손상을 보고 미리 찍었지만 아직 조사(촬영)하지 않은 지점만 보기
   let logSortMode = 'num'; // 'num' | 'recent' — MOBILE UI 명령문 하단바 "정렬" 버튼용
   let logViewMode = 'cards'; // 'cards' | 'table' — PC 전용 "표로 보기" 토글(보고서 참고용)
+  // v231: 기록목록 모양 — 'classic'(지금 방식: 모바일 한 줄/PC 카드) | 'thumb'(사진 썸네일 카드). 기기에 기억한다.
+  let logCardMode = 'classic';
+  try{ if(localStorage.getItem('ps_log_card_mode') === 'thumb') logCardMode = 'thumb'; }catch(e){}
+  const btnLogCardMode = document.getElementById('btnLogCardMode');
+  function syncLogCardModeBtn(){
+    if(!btnLogCardMode) return;
+    btnLogCardMode.classList.toggle('active', logCardMode === 'thumb');
+    btnLogCardMode.textContent = logCardMode === 'thumb' ? '☰ 목록형' : '🖼 사진형';
+    btnLogCardMode.style.display = (logViewMode === 'cards') ? '' : 'none';   // 표·작업목록 화면에서는 숨김
+  }
+  if(btnLogCardMode) btnLogCardMode.addEventListener('click', ()=>{
+    logCardMode = (logCardMode === 'thumb') ? 'classic' : 'thumb';
+    try{ localStorage.setItem('ps_log_card_mode', logCardMode); }catch(e){}
+    renderLog();
+  });
 
   btnToggleLogFilter.addEventListener('click', ()=>{
     const nowHidden = logFilterWrap.style.display === 'none';
@@ -21343,6 +21378,7 @@ document.addEventListener('click', function(e){
   }
 
   function renderLog(){
+    try{ syncLogCardModeBtn(); }catch(e){}
     // 보고서 작업목록 화면은 markers 검색/필터와 무관한 별도 뷰라 가장 먼저 분기한다.
     if(window.innerWidth > 880 && logViewMode === 'worklist'){
       renderLogWorklist();
@@ -21370,7 +21406,9 @@ document.addEventListener('click', function(e){
       return;
     }
     sorted.forEach(m=>{
-      if(window.innerWidth <= 880){
+      if(logCardMode === 'thumb'){
+        renderLogItemThumb(m);
+      } else if(window.innerWidth <= 880){
         renderLogItemMobile(m);
       } else {
         renderLogItemDesktop(m);
@@ -21588,6 +21626,98 @@ document.addEventListener('click', function(e){
     table.appendChild(tbody);
     wrap.appendChild(table);
     log.appendChild(wrap);
+  }
+
+  // v231: 사진 카드 모양 — 썸네일 + 구분·부위·손상명·규모 + 우측(촬영시각·상세·삭제).
+  // 데이터는 읽기만 한다. 손상이 여러 개면 첫 손상을 보여 주고 "외 N건"을 붙인다.
+  function renderLogItemThumb(m){
+    const photos = m.photos || [];
+    const dmgs = [];
+    photos.forEach(p => (p.damages || []).forEach(d => dmgs.push(d)));
+    const rep = dmgs[0] || null;
+    const pe = priorPendingEd(m);
+    const hasPhoto = photos.length > 0;
+
+    const item = document.createElement('div');
+    item.className = 'log-tc' + (activeMarkerId === m.id ? ' selected' : '');
+    item.dataset.markerId = m.id;
+    if(m.createdBy && m.createdBy !== myUserId()){
+      item.style.borderLeft = '4px solid ' + surveyorColorFor(m.createdBy);
+      item.title = '조사자: ' + surveyorLabelFor(m.createdBy);
+    }
+    item.addEventListener('click', ()=> focusRecordPoint(m.id));
+
+    const th = document.createElement('div');
+    th.className = 'tc-th';
+    if(hasPhoto){
+      const img = document.createElement('img');
+      lazyThumb(img, photos[0]);
+      img.alt = '지점 ' + m.num;
+      img.addEventListener('click', async (e)=>{
+        e.stopPropagation();
+        if(await ensurePhotoSrc(photos[0])) openPhotoLightbox(photos[0].src);
+      });
+      th.appendChild(img);
+    }
+    const badge = document.createElement('span');
+    badge.className = 'tc-badge';
+    const dot = document.createElement('span');
+    dot.className = 'log-status-dot ' + computePointStatus(m);
+    badge.appendChild(dot);
+    badge.appendChild(document.createTextNode('#' + m.num));
+    th.appendChild(badge);
+    item.appendChild(th);
+
+    const tx = document.createElement('div');
+    tx.className = 'tc-tx';
+    const addRow = (k, v, cls) => {
+      const r = document.createElement('div'); r.className = 'tc-r';
+      const ke = document.createElement('span'); ke.className = 'tc-k'; ke.textContent = k;
+      const ve = document.createElement('span'); ve.className = 'tc-v' + (cls ? ' ' + cls : ''); ve.textContent = v;
+      r.appendChild(ke); r.appendChild(ve); tx.appendChild(r);
+      return ve;
+    };
+    const origin = pe ? '전차' : !rep ? '-' : rep.damageOrigin === 'NEW' ? '신규' : rep.damageOrigin === 'EXISTING' ? '기존' : rep.damageOrigin === 'SCENIC' ? '전경' : '-';
+    addRow('구분', origin);
+    addRow('부위', (pe ? (priorPartOf(pe) || pe.component) : (rep && rep.component)) || '미입력', (rep && rep.component) || pe ? '' : 'tc-warn');
+    let typeTxt;
+    if(rep && rep.damageType === '기타') typeTxt = (rep.damageDetail && String(rep.damageDetail).trim()) || '직접입력';
+    else if(rep && rep.damageType) typeTxt = rep.damageType;
+    else if(rep && rep.component) typeTxt = '상태양호';
+    else if(pe) typeTxt = '전차 ' + (pe.damageName || '손상') + ' · 확인 전';
+    else typeTxt = hasPhoto ? '손상 미입력' : '미촬영';
+    if(dmgs.length > 1) typeTxt += ' 외 ' + (dmgs.length - 1) + '건';
+    addRow('손상', typeTxt, 'tc-b' + (!rep && !pe ? ' tc-warn' : ''));
+    const meas = rep && rep.measurement ? String(rep.measurement) : '';
+    addRow('규모', meas || (rep ? '입력 필요' : '-'), rep && !meas ? 'tc-warn' : '');
+    item.appendChild(tx);
+
+    const rt = document.createElement('div');
+    rt.className = 'tc-rt';
+    const tm = document.createElement('div');
+    tm.className = 'tc-time';
+    const tIso = (photos[0] && photos[0].createdAt) || m.createdAt;
+    const t = tIso ? new Date(tIso) : null;
+    if(t && !isNaN(t.getTime())){
+      tm.textContent = String(t.getHours()).padStart(2,'0') + ':' + String(t.getMinutes()).padStart(2,'0');
+    } else { tm.textContent = '--:--'; tm.classList.add('none'); }
+    rt.appendChild(tm);
+    const bt = document.createElement('div');
+    bt.className = 'tc-bt';
+    const detail = document.createElement('button');
+    detail.type = 'button';
+    detail.textContent = '상세';
+    detail.addEventListener('click', (e)=>{ e.stopPropagation(); openPreview(m.id); });
+    const del = document.createElement('button');
+    del.type = 'button';
+    del.className = 'tc-del role-gated';
+    del.textContent = '삭제';
+    del.title = '이 지점 삭제 (휴지통에서 복원 가능)';
+    del.addEventListener('click', (e)=>{ e.stopPropagation(); deleteMarker(m.id); });
+    bt.appendChild(detail); bt.appendChild(del);
+    rt.appendChild(bt);
+    item.appendChild(rt);
+    log.appendChild(item);
   }
 
   // MOBILE UI 명령문 섹션16·17: 기록목록을 한 줄(번호·신규/기존·부위·손상명·시간·화살표)로
