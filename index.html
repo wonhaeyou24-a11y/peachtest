@@ -2633,7 +2633,7 @@
 @media (min-width: 880px){
   #btnResetImage, #btnToggleExplorer, #btnToggleWideMode{ display:none !important; }
   /* 탐색기에 같은 기능이 있어 겹치는 상단 버튼, 그리고 PC에서 쓰지 않는 기록목록 필터(🔍) */
-  #btnProjectSwitch, #btnNewSite, #btnSiteList, #btnToggleLogFilter{ display:none !important; }
+  #btnProjectSwitch, #btnNewSite, #btnSiteList{ display:none !important; }
   body.pc-explorer-docked #mmSiteList{ display:none !important; }
   #btnDashboardQuick{ margin-left:6px; white-space:nowrap; }
   #btnToggleInspector{ order:3 !important; margin-left:0; }   /* 접기(▶) 버튼은 제목 줄 오른쪽 끝으로 */
@@ -2849,6 +2849,12 @@ body{ background:#fff; background-image:none; }
     </div>
     <div class="log-filter" id="logFilterWrap" style="display:none;">
       <input type="text" id="logSearch" placeholder="지점번호·손상종류·비고 검색…">
+      <div class="chip-row" id="logSortRow" aria-label="정렬">
+        <button class="chip active" data-sort="num">번호 ↑</button>
+        <button class="chip" data-sort="numdesc">번호 ↓</button>
+        <button class="chip" data-sort="recent">최근 조사순</button>
+        <button class="chip" data-sort="damage">손상별</button>
+      </div>
       <div class="chip-row" id="urgencyFilter">
         <button class="chip active" data-urg="">전체</button>
         <button class="chip urgency-낮음" data-urg="낮음">낮음</button>
@@ -3801,7 +3807,7 @@ document.addEventListener('click', function(e){
   // 빌드 식별자 — service-worker.js 의 CACHE_NAME 과 함께 올린다. 진단로그의
   // "앱 시작" 항목에 찍혀서, 두 기기가 서로 다른 버전을 쓰고 있는지(=한쪽 PWA가
   // 옛 캐시를 물고 있는지) 바로 확인할 수 있다.
-  const PS_BUILD = 'v233';
+  const PS_BUILD = 'v234';
   try{ window.__PS_BUILD = PS_BUILD; }catch(e){}
   try{
     document.addEventListener('DOMContentLoaded', ()=>{
@@ -3955,7 +3961,32 @@ document.addEventListener('click', function(e){
   let logFilterText = '';
   let logFilterUrgency = '';
   let logFilterPrior = false;   // 전차 손상을 보고 미리 찍었지만 아직 조사(촬영)하지 않은 지점만 보기
-  let logSortMode = 'num'; // 'num' | 'recent' — MOBILE UI 명령문 하단바 "정렬" 버튼용
+  let logSortMode = 'num'; // 'num'(번호↑) | 'numdesc'(번호↓) | 'recent'(최근 조사순) | 'damage'(손상종류별) — 🔍 패널 정렬 칩·하단바 정렬 단추 공용
+  const LOG_SORT_MODES = ['num','numdesc','recent','damage'];
+  try{ const sv = localStorage.getItem('ps_log_sort'); if(LOG_SORT_MODES.includes(sv)) logSortMode = sv; }catch(e){}
+  function firstDamageType(m){
+    for(const p of (m.photos||[])){ for(const d of (p.damages||[])){ if(d && d.damageType) return String(d.damageType); } }
+    return '';
+  }
+  function compareMarkers(a,b){
+    if(logSortMode === 'numdesc') return b.num - a.num;
+    if(logSortMode === 'recent') return (b.createdAt||'').localeCompare(a.createdAt||'') || (b.num - a.num);
+    if(logSortMode === 'damage'){
+      const x = firstDamageType(a), y = firstDamageType(b);
+      if(x !== y){ if(!x) return 1; if(!y) return -1; return x.localeCompare(y, 'ko'); }   // 손상 없는 지점은 맨 뒤
+    }
+    return a.num - b.num;
+  }
+  const LOG_SORT_ICON = { num:'↕️', numdesc:'🔽', recent:'🕐', damage:'🏷' };
+  function setLogSort(mode, noRender){
+    if(!LOG_SORT_MODES.includes(mode)) mode = 'num';
+    logSortMode = mode;
+    try{ localStorage.setItem('ps_log_sort', mode); }catch(e){}
+    document.querySelectorAll('#logSortRow .chip').forEach(c=>c.classList.toggle('active', c.dataset.sort === mode));
+    const mb = document.getElementById('mbtnSort');
+    if(mb){ mb.classList.toggle('on', mode !== 'num'); const ic = mb.querySelector('.ic'); if(ic) ic.textContent = LOG_SORT_ICON[mode]; }
+    if(!noRender) renderLog();
+  }
   let logViewMode = 'cards'; // 'cards' | 'table' — PC 전용 "표로 보기" 토글(보고서 참고용)
   // v231: 기록목록 모양 — 'classic'(지금 방식: 모바일 한 줄/PC 카드) | 'thumb'(사진 썸네일 카드). 기기에 기억한다.
   let logCardMode = 'classic';
@@ -3983,6 +4014,10 @@ document.addEventListener('click', function(e){
     logFilterText = logSearch.value.trim();
     renderLog();
   });
+  document.querySelectorAll('#logSortRow .chip').forEach(chip=>{
+    chip.addEventListener('click', ()=> setLogSort(chip.dataset.sort));
+  });
+  setLogSort(logSortMode, true);   // 기억해 둔 정렬을 칩·하단바 단추에 반영(목록은 이 시점엔 아직 비어 있어도 안전)
   urgencyFilter.querySelectorAll('.chip').forEach(chip=>{
     chip.addEventListener('click', ()=>{
       urgencyFilter.querySelectorAll('.chip').forEach(c=>c.classList.remove('active'));
@@ -4010,9 +4045,7 @@ document.addEventListener('click', function(e){
     logSearch.focus();
   });
   if(mbtnSort) mbtnSort.addEventListener('click', ()=>{
-    logSortMode = (logSortMode === 'num') ? 'recent' : 'num';
-    mbtnSort.classList.toggle('on', logSortMode === 'recent');
-    mbtnSort.querySelector('.ic').textContent = logSortMode === 'recent' ? '🕐' : '↕️';
+    setLogSort(LOG_SORT_MODES[(LOG_SORT_MODES.indexOf(logSortMode) + 1) % LOG_SORT_MODES.length]);
     renderLog();
   });
   if(mbtnPhoto) mbtnPhoto.addEventListener('click', ()=>{
@@ -7324,9 +7357,7 @@ document.addEventListener('click', function(e){
   }
   if(btnCopyAllLog) btnCopyAllLog.addEventListener('click', ()=>{
     const filtered = markers.filter(markerMatchesFilter);
-    const sorted = filtered.slice().sort((a,b)=>
-      logSortMode === 'recent' ? (b.createdAt||'').localeCompare(a.createdAt||'') : a.num-b.num
-    );
+    const sorted = filtered.slice().sort(compareMarkers);
     const rows = [['번호','구분','구간','부위','손상명','규모'].join('\t')];
     sorted.forEach(m=>{
       const photos = m.photos || [];
@@ -20893,14 +20924,12 @@ document.addEventListener('click', function(e){
     const addBtn = document.createElement('button');
     addBtn.className = 'drawing-tab-add';
     addBtn.textContent = '＋ 도면 추가';
-    addBtn.addEventListener('click', addNewDrawing);
+    addBtn.title = '도면 이미지·PDF를 여러 장 한꺼번에 추가 (이름·순서·삭제는 현재 도면 탭을 눌러 관리)';
+    addBtn.addEventListener('click', ()=>{
+      if(!currentSiteId){ alert('먼저 시설물을 선택하거나 만들어주세요.'); return; }
+      dwmFileInput.click();
+    });
     drawingTabs.appendChild(addBtn);
-    const mgrBtn = document.createElement('button');
-    mgrBtn.className = 'drawing-tab-add';
-    mgrBtn.textContent = '🗂 도면 관리';
-    mgrBtn.title = '도면 이름 바꾸기 · 순서 · 삭제 · 여러 장 추가';
-    mgrBtn.addEventListener('click', openDrawingMgr);
-    drawingTabs.appendChild(mgrBtn);
   }
 
   function switchToDrawing(drawingId){
@@ -21421,9 +21450,7 @@ document.addEventListener('click', function(e){
     }
     log.innerHTML = '';
     // MOBILE UI 명령문: 하단 액션바 "정렬" 버튼과 연동 — 번호순(기본) 또는 최신순
-    const sorted = filtered.slice().sort((a,b)=>
-      logSortMode === 'recent' ? (b.createdAt||'').localeCompare(a.createdAt||'') : a.num-b.num
-    );
+    const sorted = filtered.slice().sort(compareMarkers);
     // PC 전용 "표로 보기" — 카드 목록을 대체하는 게 아니라 토글로 바꿔 끼우는
     // 옵션 화면이다(보고서 작성 시 지점을 쭉 훑어보기 위함). 좁은 화면에서는
     // 켜져 있어도 무시하고 기존 카드/모바일 목록을 그대로 쓴다.
