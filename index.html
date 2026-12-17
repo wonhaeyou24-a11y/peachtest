@@ -583,7 +583,11 @@
     white-space:nowrap;
     min-width:0;
   }
-  #stageStatus{ flex: 1 1 auto; }
+  #stageStatus{ flex: 1 1 auto; display:flex; align-items:center; gap:8px; }
+  #stageStatus .sh-name, #stageStatus .sh-form, #stageStatus .sh-badge{ flex:0 0 auto; max-width:100%; }
+  #stageStatus .sh-form{ flex:0 1 auto; min-width:3em; }
+  #stageStatus .sh-hint{ flex:1 1 0; min-width:0; }
+  @media (max-width: 880px){ #stageStatus .sh-name{ display:none; } }
   #stageCount{ flex: 0 0 auto; }
   /* 빌드 버전 표시 — PC는 상단 stage-head 우측, 모바일은 화면 하단 우측에 작게 */
   #buildTag{ flex:0 0 auto; font-size:10px; color:var(--muted); opacity:0.55; letter-spacing:0.3px; }
@@ -3776,7 +3780,7 @@ document.addEventListener('click', function(e){
   // 빌드 식별자 — service-worker.js 의 CACHE_NAME 과 함께 올린다. 진단로그의
   // "앱 시작" 항목에 찍혀서, 두 기기가 서로 다른 버전을 쓰고 있는지(=한쪽 PWA가
   // 옛 캐시를 물고 있는지) 바로 확인할 수 있다.
-  const PS_BUILD = 'v229';
+  const PS_BUILD = 'v230';
   try{ window.__PS_BUILD = PS_BUILD; }catch(e){}
   try{
     document.addEventListener('DOMContentLoaded', ()=>{
@@ -11600,16 +11604,20 @@ document.addEventListener('click', function(e){
   function refreshStageHeader(){
     const name = currentSiteName();
     const site = currentSiteObj();
-    const typeForm = site && site.facilityType
-      ? ' [' + (site.facilityType==='기타' ? (site.facilityTypeOther||'기타') : site.facilityType) + (site.facilityForm ? '·'+site.facilityForm : '') + ']'
+    // v230: 형식만 표시(형식이 없으면 종류). 칸을 나눠 상태배지·형식은 잘리지 않고 안내문구만 줄어든다.
+    const formText = site
+      ? (site.facilityForm || (site.facilityType ? (site.facilityType==='기타' ? (site.facilityTypeOther||'기타') : site.facilityType) : ''))
       : '';
-    const statusBadge = site ? ' ' + facilityStatusLabel(site) : '';
+    const statusBadge = site ? facilityStatusLabel(site) : '';
+    stageStatus.textContent = '';
+    const addSpan = (cls, text) => { const e = document.createElement('span'); e.className = cls; e.textContent = text; stageStatus.appendChild(e); };
     if(!name){
-      stageStatus.textContent = '시설물을 선택하거나 새로 추가하세요';
-    } else if(!baseImageSrc){
-      stageStatus.textContent = name + typeForm + ' · 이미지 없음' + statusBadge;
+      addSpan('sh-hint', '시설물을 선택하거나 새로 추가하세요');
     } else {
-      stageStatus.textContent = name + typeForm + ' · 클릭하여 지점 추가·확대해서 정밀 표시' + statusBadge;
+      addSpan('sh-name', name);
+      if(formText) addSpan('sh-form', '[' + formText + ']');
+      if(statusBadge) addSpan('sh-badge', statusBadge);
+      addSpan('sh-hint', baseImageSrc ? '눌러서 지점 추가' : '이미지 없음');
     }
     if(typeof updateCompleteMenuLabel === 'function') updateCompleteMenuLabel();
     const mhFacility = document.getElementById('mhFacility');
