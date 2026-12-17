@@ -52,17 +52,25 @@ app.whenReady().then(async () => {
     const ids = () => js(`(() => { const ms = JSON.parse(JSON.stringify([])); return [...document.querySelectorAll('#log > *')].map(e => (e.textContent.match(/#?\\s*(\\d+)/) || [])[1]).filter(Boolean); })()`);
     check('🔍 단추가 PC 폭에서도 보인다', await js(`getComputedStyle(document.getElementById('btnToggleLogFilter')).display !== 'none'`));
     await js(`document.getElementById('btnToggleLogFilter').click(); true`); await sleep(300);
-    check('모바일 폭(400)에서 🔍를 누르면 패널이 실제로 보인다', await js(`document.getElementById('logFilterWrap').offsetHeight > 30 && document.getElementById('logSearch').offsetHeight > 10 && document.querySelector('#logSortRow .chip').offsetHeight > 10`));
-    check('🔍 패널에 정렬 칩 4개가 있다', (await js(`document.querySelectorAll('#logSortRow .chip').length`)) === 4);
-    const clickSort = async s => { await js(`document.querySelector('#logSortRow .chip[data-sort="${s}"]').click(); true`); await sleep(300); return ids(); };
+    check('모바일 폭(400)에서 🔍를 누르면 패널이 실제로 보인다', await js(`document.getElementById('logFilterWrap').offsetHeight > 30 && document.getElementById('logSearch').offsetHeight > 10 && document.getElementById('logSortSel').offsetHeight > 10 && document.getElementById('logDamageSel').offsetHeight > 10`));
+    check('🔍 패널에 정렬 선택(4가지)이 있다', (await js(`document.querySelectorAll('#logSortSel option').length`)) === 4);
+    const clickSort = async s => { await js(`(() => { const el = document.getElementById('logSortSel'); el.value = '${s}'; el.dispatchEvent(new Event('change', {bubbles:true})); return true; })()`); await sleep(300); return ids(); };
     check('번호 ↑ : 1,2,3,4', JSON.stringify(await ids()) === '["1","2","3","4"]', JSON.stringify(await ids()));
     const d = await clickSort('numdesc'); check('번호 ↓ : 4,3,2,1', JSON.stringify(d) === '["4","3","2","1"]', JSON.stringify(d));
     const r = await clickSort('recent'); check('최근 조사순 : 4,2,3,1', JSON.stringify(r) === '["4","2","3","1"]', JSON.stringify(r));
     const k = await clickSort('damage'); check('손상별 : 균열(2) 누수(4) 백태(1) 손상없음(3)', JSON.stringify(k) === '["2","4","1","3"]', JSON.stringify(k));
     check('선택한 정렬이 기기에 기억된다', (await js(`localStorage.getItem('ps_log_sort')`)) === 'damage');
     // 검색과 함께
-    await js(`const i = document.getElementById('logSearch'); i.value = '누수'; i.dispatchEvent(new Event('input', {bubbles:true})); true`); await sleep(300);
+    await js(`(() => { const i = document.getElementById('logSearch'); i.value = '누수'; i.dispatchEvent(new Event('input', {bubbles:true})); return true; })()`); await sleep(300);
     check('정렬 중에도 검색이 적용된다', JSON.stringify(await ids()) === '["4"]', JSON.stringify(await ids()));
+    // 손상 필터
+    await js(`(() => { const i = document.getElementById('logSearch'); i.value = ''; i.dispatchEvent(new Event('input', {bubbles:true})); return true; })()`); await sleep(200);
+    const opts = await js(`[...document.querySelectorAll('#logDamageSel option')].map(o => o.textContent)`);
+    check('손상 필터 선택지: 실제 있는 손상명만(개수 포함)', JSON.stringify(opts) === '["손상: 전체","균열 (1)","누수 (1)","백태 (1)"]', JSON.stringify(opts));
+    await js(`(() => { const el = document.getElementById('logDamageSel'); el.value = '균열'; el.dispatchEvent(new Event('change', {bubbles:true})); return true; })()`); await sleep(300);
+    check('손상=균열 이면 균열 지점만 나온다', JSON.stringify(await ids()) === '["2"]', JSON.stringify(await ids()));
+    await js(`(() => { const el = document.getElementById('logDamageSel'); el.value = ''; el.dispatchEvent(new Event('change', {bubbles:true})); return true; })()`); await sleep(300);
+    check('손상=전체 로 돌아오면 다시 모두 나온다', (await ids()).length === 4);
     // 도면 단추
     const labels = await js(`[...document.querySelectorAll('#drawingTabs .drawing-tab-add')].map(b => b.textContent.trim())`);
     check('도면 탭 줄에는 "도면 추가"만 있고 "도면 관리" 단추는 없다', JSON.stringify(labels) === '["＋ 도면 추가"]', JSON.stringify(labels));

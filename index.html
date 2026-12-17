@@ -863,6 +863,8 @@
     padding: 8px 10px;
   }
   .log-filter input::placeholder{ color: var(--muted); }
+  .log-sel-row{ display:flex; gap:6px; width:100%; }
+  .log-sel-row select{ flex:1 1 0; min-width:0; height:36px; border:1px solid var(--line); border-radius:10px; background:var(--card, #fff); color:var(--text); font-size:13px; padding:0 8px; }
   .site-search-input{
     width:100%;
     box-sizing:border-box;
@@ -2844,11 +2846,14 @@ body{ background:#fff; background-image:none; }
     </div>
     <div class="log-filter" id="logFilterWrap" style="display:none;">
       <input type="text" id="logSearch" placeholder="지점번호·손상종류·비고 검색…">
-      <div class="chip-row" id="logSortRow" aria-label="정렬">
-        <button class="chip active" data-sort="num">번호 ↑</button>
-        <button class="chip" data-sort="numdesc">번호 ↓</button>
-        <button class="chip" data-sort="recent">최근 조사순</button>
-        <button class="chip" data-sort="damage">손상별</button>
+      <div class="log-sel-row" id="logSortRow">
+        <select id="logSortSel" aria-label="정렬">
+          <option value="num">정렬: 번호 ↑ (오름)</option>
+          <option value="numdesc">정렬: 번호 ↓ (내림)</option>
+          <option value="recent">정렬: 최근 조사순</option>
+          <option value="damage">정렬: 손상별</option>
+        </select>
+        <select id="logDamageSel" aria-label="손상 필터"><option value="">손상: 전체</option></select>
       </div>
       <div class="chip-row" id="urgencyFilter">
         <button class="chip active" data-urg="">전체</button>
@@ -3802,7 +3807,7 @@ document.addEventListener('click', function(e){
   // 빌드 식별자 — service-worker.js 의 CACHE_NAME 과 함께 올린다. 진단로그의
   // "앱 시작" 항목에 찍혀서, 두 기기가 서로 다른 버전을 쓰고 있는지(=한쪽 PWA가
   // 옛 캐시를 물고 있는지) 바로 확인할 수 있다.
-  const PS_BUILD = 'v235';
+  const PS_BUILD = 'v236';
   try{ window.__PS_BUILD = PS_BUILD; }catch(e){}
   try{
     document.addEventListener('DOMContentLoaded', ()=>{
@@ -3977,7 +3982,7 @@ document.addEventListener('click', function(e){
     if(!LOG_SORT_MODES.includes(mode)) mode = 'num';
     logSortMode = mode;
     try{ localStorage.setItem('ps_log_sort', mode); }catch(e){}
-    document.querySelectorAll('#logSortRow .chip').forEach(c=>c.classList.toggle('active', c.dataset.sort === mode));
+    const ss = document.getElementById('logSortSel'); if(ss) ss.value = mode;
     const mb = document.getElementById('mbtnSort');
     if(mb){ mb.classList.toggle('on', mode !== 'num'); const ic = mb.querySelector('.ic'); if(ic) ic.textContent = LOG_SORT_ICON[mode]; }
     if(!noRender) renderLog();
@@ -4009,9 +4014,22 @@ document.addEventListener('click', function(e){
     logFilterText = logSearch.value.trim();
     renderLog();
   });
-  document.querySelectorAll('#logSortRow .chip').forEach(chip=>{
-    chip.addEventListener('click', ()=> setLogSort(chip.dataset.sort));
-  });
+  document.getElementById('logSortSel').addEventListener('change', e=> setLogSort(e.target.value));
+  // 손상 필터 — 지금 시설물 지점에 실제로 있는 손상명만 선택지로(개수 포함), 목록을 그릴 때마다 갱신
+  let logFilterDamage = '';
+  function refreshLogDamageOptions(){
+    const sel = document.getElementById('logDamageSel'); if(!sel) return;
+    const cnt = new Map();
+    (markers||[]).forEach(m=>{ const set = new Set(); (m.photos||[]).forEach(p=>(p.damages||[]).forEach(d=>{ if(d && d.damageType) set.add(String(d.damageType)); })); set.forEach(t=>cnt.set(t,(cnt.get(t)||0)+1)); });
+    if(logFilterDamage && !cnt.has(logFilterDamage)) logFilterDamage = '';
+    const names = Array.from(cnt.keys()).sort((a,b)=>a.localeCompare(b,'ko'));
+    const sig = names.map(n=>n+cnt.get(n)).join('|') + '#' + logFilterDamage;
+    if(sel.dataset.sig === sig) return;
+    sel.dataset.sig = sig;
+    sel.innerHTML = '<option value="">손상: 전체</option>' + names.map(n=>'<option value="'+n.replace(/"/g,'&quot;')+'">'+n+' ('+cnt.get(n)+')</option>').join('');
+    sel.value = logFilterDamage;
+  }
+  document.getElementById('logDamageSel').addEventListener('change', e=>{ logFilterDamage = e.target.value; renderLog(); });
   setLogSort(logSortMode, true);   // 기억해 둔 정렬을 칩·하단바 단추에 반영(목록은 이 시점엔 아직 비어 있어도 안전)
   urgencyFilter.querySelectorAll('.chip').forEach(chip=>{
     chip.addEventListener('click', ()=>{
@@ -21393,6 +21411,7 @@ document.addEventListener('click', function(e){
   function markerMatchesFilter(m){
     const photos = m.photos || [];
     if(logFilterPrior && !priorPendingEd(m)) return false;
+    if(logFilterDamage && !photos.some(p => (p.damages||[]).some(d => d && String(d.damageType) === logFilterDamage))) return false;
     if(logFilterUrgency){
       const hasUrg = photos.some(p => (p.damages||[]).some(d => d.urgency === logFilterUrgency));
       if(!hasUrg) return false;
@@ -21429,6 +21448,7 @@ document.addEventListener('click', function(e){
 
   function renderLog(){
     try{ syncLogCardModeBtn(); }catch(e){}
+    try{ refreshLogDamageOptions(); }catch(e){}
     // 보고서 작업목록 화면은 markers 검색/필터와 무관한 별도 뷰라 가장 먼저 분기한다.
     if(window.innerWidth > 880 && logViewMode === 'worklist'){
       renderLogWorklist();
