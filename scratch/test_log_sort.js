@@ -24,7 +24,7 @@ fs.writeFileSync(preload, `
 
 app.whenReady().then(async () => {
   try {
-    const mk = () => new BrowserWindow({ show: false, width: 900, height: 900, webPreferences: { contextIsolation: false, nodeIntegration: false, preload } });
+    const mk = () => new BrowserWindow({ show: false, width: 400, height: 900, webPreferences: { contextIsolation: false, nodeIntegration: false, preload } });
     let w = mk(); let js = c => w.webContents.executeJavaScript(c);
     await w.loadFile(path.join(dir, 'index.html')); await sleep(3000);
     await js(`(async () => {
@@ -52,6 +52,7 @@ app.whenReady().then(async () => {
     const ids = () => js(`(() => { const ms = JSON.parse(JSON.stringify([])); return [...document.querySelectorAll('#log > *')].map(e => (e.textContent.match(/#?\\s*(\\d+)/) || [])[1]).filter(Boolean); })()`);
     check('🔍 단추가 PC 폭에서도 보인다', await js(`getComputedStyle(document.getElementById('btnToggleLogFilter')).display !== 'none'`));
     await js(`document.getElementById('btnToggleLogFilter').click(); true`); await sleep(300);
+    check('모바일 폭(400)에서 🔍를 누르면 패널이 실제로 보인다', await js(`document.getElementById('logFilterWrap').offsetHeight > 30 && document.getElementById('logSearch').offsetHeight > 10 && document.querySelector('#logSortRow .chip').offsetHeight > 10`));
     check('🔍 패널에 정렬 칩 4개가 있다', (await js(`document.querySelectorAll('#logSortRow .chip').length`)) === 4);
     const clickSort = async s => { await js(`document.querySelector('#logSortRow .chip[data-sort="${s}"]').click(); true`); await sleep(300); return ids(); };
     check('번호 ↑ : 1,2,3,4', JSON.stringify(await ids()) === '["1","2","3","4"]', JSON.stringify(await ids()));
