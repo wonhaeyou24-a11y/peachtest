@@ -16,7 +16,7 @@ check('처음 만들 때는 갱신하지 않음 (damageFormBuilt 표시)', /let 
 check('부위 직접 입력도 목록 갱신', html.includes("partInput.addEventListener('change', ()=>{ d.component = partInput.value; scheduleRecordListRefresh(); saveState(); });"));
 check('"저장하고 닫기"가 저장 뒤 목록을 새로 그림', /try\{ await saveState\(\); \}catch\(e\)\{\}\s*try\{ renderLog\(\); \}catch\(e\)\{\}/.test(html));
 // 호출이 쓰이는 함수들은 모두 같은 범위에 있어야 한다 (오타·범위 오류 방지)
-check('주 스크립트가 문법 오류 없이 컴파일됨', (() => { const m = html.match(/<script>\n\(function\(\)\{([\s\S]*)\}\)\(\);\n<\/script>/); try { new Function(m[1]); return true; } catch (e) { return false; } })());
+check('주 스크립트가 문법 오류 없이 컴파일됨', (() => { const m = html.match(/<script>\n\(function\(\)\{([\s\S]*?)\}\)\(\);\n<\/script>/); try { new Function(m[1]); return true; } catch (e) { return false; } })());
 // 보호 함수 본문은 그대로
 let head = '';
 try { head = require('child_process').execSync('git show HEAD:index.html', { cwd: path.join(__dirname, '..'), maxBuffer: 1 << 28 }).toString('utf8'); } catch (e) {}

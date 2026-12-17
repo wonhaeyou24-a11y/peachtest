@@ -31,9 +31,9 @@ check('confirm 호출이 모두 psConfirm(답을 기다리는 꾸밈 확인창)�
   const all = (html.match(/psConfirm\(/g) || []).length, aw = (html.match(/await psConfirm\(/g) || []).length;
   check('psConfirm 호출은 모두 await 와 함께 (처음 바꾼 48곳 이상, 정의·안내 문구, .then 으로 받는 2곳 외에 await 없는 호출 없음)', aw >= 48 && all - aw <= 5, `전체 ${all} / await ${aw}`);
 }
-check('alert 는 꾸밈 창으로 대신하고 기다리지 않음(순서대로 한 줄씩)', html.includes('window.alert = function(msg){ psAlert(msg); };'));
+check('alert 는 꾸밈 창으로 대신하고 기다리지 않음(순서대로 한 줄씩)', /window\.alert = function\(msg\)\{[^\n]*else psAlert\(msg\);/.test(html));
 check('시험·자동화가 window.confirm 을 바꿔 끼우면 그것을 그대로 씀', html.includes('if(window.confirm !== psNativeConfirm) return Promise.resolve(window.confirm(msg));'));
-check('위험한 확인창은 "취소"에 기본 포커스, Esc 는 취소', html.includes("(conf && level === 'danger' && cancelBtn ? cancelBtn : okBtn).focus()") && html.includes("e.key === 'Escape'"));
+check('위험한 확인창은 "취소"에 기본 포커스, Esc 는 취소', html.includes("(conf && (level === 'danger' || job.focusCancel) && cancelBtn ? cancelBtn : okBtn).focus()") && html.includes("e.key === 'Escape'"));
 check('대화상자는 진행 표시 창(100000)보다 위(100200)', html.includes('.psd-overlay{ position:fixed; inset:0; z-index:100200;'));
 
 // ---------------------------------------------------------------- 실제 함수 실행

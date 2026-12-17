@@ -19,7 +19,7 @@ check('촬영창의 "＋ 손상 추가" 버튼: 상세창이 이미 입력칸을
   html.includes('const damagesBefore = (p.damages || []).length;') && html.includes('if((p.damages || []).length > damagesBefore) return;'));
 check('이미 손상이 있는 사진의 "＋ 손상 추가 (N개)"는 예전처럼 하나 더 추가 (전/후 개수 비교라서 영향 없음)',
   html.indexOf('const damagesBefore') < html.indexOf("const card = previewGrid.children[idx];"));
-check('상세창의 자동 추가는 그대로: 사진당 한 번, 손상이 없을 때만', html.includes('if(freshPhotoIds.has(p.id) && idx === previewSelIdx){') && html.includes("if(!p.damages.length && !document.body.classList.contains('viewer-mode')) addDamageBtn.click();"));
+check('상세창의 자동 추가는 그대로: 사진당 한 번, 손상이 없을 때만', html.includes('if(freshPhotoIds.has(p.id) && idx === previewSelIdx){') && /if\(!p\.damages\.length && (!_hasPriorRec && )?!document\.body\.classList\.contains\('viewer-mode'\)\) addDamageBtn\.click\(\);/.test(html));
 
 // (2) 모바일 빈 곳 끌기
 // v135 이후: 도면 탭 줄(.view-switcher)은 옆으로 밀어 넘길 수 있어야 하므로 touch-action:pan-x 로 바뀌었다(머리 줄 .side-head/.stage-head 는 그대로 none).
