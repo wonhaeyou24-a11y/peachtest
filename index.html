@@ -3818,7 +3818,7 @@ document.addEventListener('click', function(e){
   // 빌드 식별자 — service-worker.js 의 CACHE_NAME 과 함께 올린다. 진단로그의
   // "앱 시작" 항목에 찍혀서, 두 기기가 서로 다른 버전을 쓰고 있는지(=한쪽 PWA가
   // 옛 캐시를 물고 있는지) 바로 확인할 수 있다.
-  const PS_BUILD = 'v254';
+  const PS_BUILD = 'v255';
   try{ window.__PS_BUILD = PS_BUILD; }catch(e){}
   try{
     document.addEventListener('DOMContentLoaded', ()=>{
@@ -28409,12 +28409,23 @@ document.addEventListener('click', function(e){
 <symbol id="psi-ok" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M9 12l2 2 4-4"/></symbol>
 <symbol id="psi-no" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M15 9l-6 6M9 9l6 6"/></symbol>
 <symbol id="psi-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/></symbol>
+<symbol id="psi-x" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></symbol>
+<symbol id="psi-chevl" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></symbol>
+<symbol id="psi-chevr" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></symbol>
+<symbol id="psi-more" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.8" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.8" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1.8" fill="currentColor" stroke="none"/></symbol>
+<symbol id="psi-trir" viewBox="0 0 24 24"><path d="M8 5v14l11-7z" fill="currentColor" stroke="none"/></symbol>
+<symbol id="psi-tril" viewBox="0 0 24 24"><path d="M16 5v14L5 12z" fill="currentColor" stroke="none"/></symbol>
 <symbol id="psi-dot" viewBox="0 0 24 24"><circle cx="12" cy="12" r="6" fill="currentColor" stroke="none"/></symbol>
 </svg>
 <style>
   svg.psi{ width:1.15em; height:1.15em; vertical-align:-0.2em; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; stroke-linejoin:round; flex:none; }
   svg.psi.psi-c-g{ color:#2e9e5b; } svg.psi.psi-c-y{ color:#e0a800; } svg.psi.psi-c-o{ color:#e8731a; } svg.psi.psi-c-r{ color:#d64545; } svg.psi.psi-c-b{ color:#3b6fd6; } svg.psi.psi-c-w{ color:#aab0b6; }
   svg.psi.psi-dotc{ width:.8em; height:.8em; vertical-align:-0.05em; }
+  /* v255: 아이콘만 들어 있는 단추(✕ ‹ › ⋯ ▶ 등)는 글자 모양과 상관없이 정확히 가운데에 */
+  button:has(> svg.psi:only-child){ display:inline-flex; align-items:center; justify-content:center; line-height:1; }
+  button:has(> svg.psi:only-child) > svg.psi{ vertical-align:0; width:1.15em; height:1.15em; }
+  .close-x:has(> svg.psi:only-child){ min-width:36px; min-height:36px; padding:0; }
+  .close-x:has(> svg.psi:only-child) > svg.psi{ width:20px; height:20px; }
 </style>
 <script>
 /* 화면의 이모지 글자를 아이콘(SVG)으로 바꾼다. 글자를 읽는 코드·입력칸·보고서 출력 문자열은 건드리지 않고 화면에 그려진 글만 바꾼다. */
@@ -28429,6 +28440,7 @@ document.addEventListener('click', function(e){
     '\u{1F4CC}':'pushpin','\u{1F53D}':'filter','\u{1F4F1}':'phone','\u{1FA7A}':'activity','\u{1F4CE}':'clip','\u{1F5BC}':'image','\u{1F9F9}':'eraser',
     '\u{1F5C4}':'archive','\u{1F6DF}':'lifebuoy','\u270B':'hand','\u{1F449}':'right','\u2B07':'down','\u2195':'updown','\u{1F4A1}':'bulb','\u2601':'cloud',
     '\u26A0':'warn','\u2705':'ok','\u274C':'no','\u{1F7E2}':'dot:g','\u{1F7E1}':'dot:y','\u{1F7E0}':'dot:o','\u{1F534}':'dot:r','\u{1F535}':'dot:b','\u26AA':'dot:w',
+    '\u2715':'x','\u2039':'chevl','\u203A':'chevr','\u22EF':'more','\u25B6':'trir','\u25C0':'tril',
     '\u2139':'info','\u{1F389}':'','\u{1F44B}':''
   };
   const RX = new RegExp('(' + Object.keys(MAP).map(k => k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|') + ')\\uFE0F?', 'gu');
