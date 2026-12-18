@@ -3939,7 +3939,7 @@ document.addEventListener('click', function(e){
   // 빌드 식별자 — service-worker.js 의 CACHE_NAME 과 함께 올린다. 진단로그의
   // "앱 시작" 항목에 찍혀서, 두 기기가 서로 다른 버전을 쓰고 있는지(=한쪽 PWA가
   // 옛 캐시를 물고 있는지) 바로 확인할 수 있다.
-  const PS_BUILD = 'v273';
+  const PS_BUILD = 'v274';
   try{ window.__PS_BUILD = PS_BUILD; }catch(e){}
   try{
     document.addEventListener('DOMContentLoaded', ()=>{
@@ -24213,12 +24213,7 @@ document.addEventListener('click', function(e){
             });
             partRow.appendChild(partOtherChip);
             partWrap.appendChild(partRow);
-            if(!d.component){
-              const partHint = document.createElement('div');
-              partHint.className = 'std-ref-note';
-              partHint.textContent = '부위를 먼저 선택하면 그 부위에 등록된 손상명만 표시됩니다.';
-              partWrap.appendChild(partHint);
-            }
+            // v274: "부위를 먼저 선택하면…" 안내 글은 뺐다 — 공간만 차지해 아래 칩을 누르려면 스크롤해야 했다
           } else {
             // 기준DB에 연결된 시설물이 아니면 부위 목록이 없으므로 자유 입력으로 대체한다
             const partInput = document.createElement('input');
@@ -24666,7 +24661,7 @@ document.addEventListener('click', function(e){
           return null;
         })();
         const lastSection = (p.damages.length ? p.damages[p.damages.length - 1].section : '') || (_prevPart && _prevPart.section) || '';
-        p.damages.push({ id:genId(), damageOrigin:'NEW', existingDamageId:null, component:(_prevPart && _prevPart.component) || '', damageType:'', damageDetail:'', measurement:'', cause:'', failureFactor:'', evaluation:'', repairMethod:'', reinforcementMethod:'', investigatorComment:'', standardReference:'', section: lastSection });
+        p.damages.push({ id:genId(), damageOrigin:'EXISTING', existingDamageId:null, component:(_prevPart && _prevPart.component) || '', damageType:'', damageDetail:'', measurement:'', cause:'', failureFactor:'', evaluation:'', repairMethod:'', reinforcementMethod:'', investigatorComment:'', standardReference:'', section: lastSection });
         try{
           // 전차 손상을 보고 미리 찍은 지점이면, 아직 연결 안 된 그 전차 손상을 자동 연결한다
           if(!priorPendingLink && m.priorId && !priorLinkMap().has(m.priorId) && existingDamages.some(x => x.id === m.priorId && !x.isDeleted)) priorPendingLink = { edId: m.priorId };
@@ -24704,7 +24699,7 @@ document.addEventListener('click', function(e){
         if(!src){ alert('복사할 이전 손상이 없습니다.'); return; }
         let target = p.damages.find(x => !x.damageType);
         if(!target){
-          target = { id:genId(), damageOrigin:'NEW', existingDamageId:null, component:'', damageType:'', damageDetail:'', measurement:'', cause:'', failureFactor:'', evaluation:'', repairMethod:'', reinforcementMethod:'', investigatorComment:'', standardReference:'', section:'' };
+          target = { id:genId(), damageOrigin:'EXISTING', existingDamageId:null, component:'', damageType:'', damageDetail:'', measurement:'', cause:'', failureFactor:'', evaluation:'', repairMethod:'', reinforcementMethod:'', investigatorComment:'', standardReference:'', section:'' };
           p.damages.push(target);
         }
         const keepId = target.id;
