@@ -2625,7 +2625,7 @@
 #trashModal h3{ min-width:0; }
 
 @media (max-width: 879px){ #btnDashboardQuick, #btnAccountChip{ display:none !important; } }
-@media (max-width: 879px){ #btnToggleLogFilter, #btnLogCardMode{ height:36px; box-sizing:border-box; display:inline-flex; align-items:center; justify-content:center; } }   /* v232: 폭이 넓은 태블릿 구간에서도 두 단추 높이를 같게 */
+@media (max-width: 879px){ #btnToggleLogFilter, #btnLogCardMode, #btnPriorSurvey{ height:36px; box-sizing:border-box; display:inline-flex; align-items:center; justify-content:center; } }   /* v232: 폭이 넓은 태블릿 구간에서도 두 단추 높이를 같게 */
 #btnAccountChip{ display:inline-flex; flex-direction:row; align-items:center; gap:10px; line-height:1.3; padding:7px 14px; font-size:12px; max-width:560px; text-align:left; white-space:nowrap; }
 #btnAccountChip .ac-line{ display:block; min-width:0; max-width:260px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 #btnAccountChip .ac-org{ font-weight:700; }
@@ -2664,7 +2664,7 @@ html{ touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
   .log-btn{ min-height:40px; }
   /* v220: 누르는 영역을 손가락 기준(40px 이상)으로 — 도면·지도 모드 탭, 목록 필터, 창 아래 단추 줄 */
   #tabImageMode, #tabMapMode{ min-height:40px; }
-  #btnToggleLogFilter, #btnLogCardMode{ min-width:40px; height:36px; min-height:36px; box-sizing:border-box; }   /* v232: 🔍 와 목록 모양 단추 높이 맞춤 */
+  #btnToggleLogFilter, #btnLogCardMode, #btnPriorSurvey{ min-width:40px; height:36px; min-height:36px; box-sizing:border-box; }   /* v232: 🔍 와 목록 모양 단추 높이 맞춤 */
   .modal-foot button, .modal-footer button, .actions button, .psd-card button{ min-height:40px; }
   input[type=checkbox], input[type=radio]{ min-width:20px; min-height:20px; }
 }
@@ -3812,7 +3812,7 @@ document.addEventListener('click', function(e){
   // 빌드 식별자 — service-worker.js 의 CACHE_NAME 과 함께 올린다. 진단로그의
   // "앱 시작" 항목에 찍혀서, 두 기기가 서로 다른 버전을 쓰고 있는지(=한쪽 PWA가
   // 옛 캐시를 물고 있는지) 바로 확인할 수 있다.
-  const PS_BUILD = 'v250';
+  const PS_BUILD = 'v251';
   try{ window.__PS_BUILD = PS_BUILD; }catch(e){}
   try{
     document.addEventListener('DOMContentLoaded', ()=>{
@@ -9622,23 +9622,24 @@ document.addEventListener('click', function(e){
         chipRow.style.cssText = 'flex:1; display:flex; gap:6px; overflow-x:auto; scrollbar-width:none; padding:2px 0;';
         nav.appendChild(prevB); nav.appendChild(chipRow); nav.appendChild(nextB);
         const slider = document.createElement('div');
-        slider.style.cssText = 'display:flex; gap:10px; overflow-x:auto; scroll-snap-type:x mandatory; scrollbar-width:none; align-items:flex-start; -webkit-overflow-scrolling:touch; overflow-y:hidden; overscroll-behavior-x:contain;';
+        slider.style.cssText = 'display:flex; gap:10px; overflow-x:auto; scroll-snap-type:x mandatory; scrollbar-width:none; align-items:flex-start; -webkit-overflow-scrolling:touch; overflow-y:hidden; overscroll-behavior-x:contain; transition:height .28s ease;';
         const dotRow = document.createElement('div');
         dotRow.style.cssText = 'display:flex; justify-content:center; gap:6px; margin:2px 0 6px;';
         orgSection.appendChild(nav); orgSection.appendChild(slider); orgSection.appendChild(dotRow);
         const chips = [], dots = [], slides = [];
         let cur = 0;
         const GAP = 10;
+        const fade = ()=>{ const w = slider.clientWidth + GAP; slides.forEach((sl, k)=>{ const d = Math.min(1, Math.abs(slider.scrollLeft - k * w) / w); sl.style.opacity = String(1 - 0.55 * d); sl.style.transform = 'scale(' + (1 - 0.03 * d) + ')'; }); };
         const fitHeight = ()=>{ const sl = slides[cur]; if(sl) slider.style.height = sl.offsetHeight + 'px'; };
         const mark = (i, save)=>{
           cur = i;
           chips.forEach((c, k)=>{
             const on = k === i;
-            c.style.background = on ? 'var(--accent)' : 'transparent';
-            c.style.color = on ? '#fff' : 'var(--text)';
-            c.style.borderColor = on ? 'var(--accent)' : 'var(--line)';
+            c.style.background = on ? 'var(--amber)' : 'var(--panel)';
+            c.style.color = on ? 'var(--on-amber)' : 'var(--text)';
+            c.style.borderColor = on ? 'var(--amber)' : 'var(--line)';
           });
-          dots.forEach((d, k)=>{ d.style.width = k === i ? '16px' : '6px'; d.style.background = k === i ? 'var(--accent)' : 'var(--line)'; });
+          dots.forEach((d, k)=>{ d.style.width = k === i ? '16px' : '6px'; d.style.background = k === i ? 'var(--amber)' : 'var(--line)'; });
           try{ const c = chips[i]; chipRow.scrollTo({ left: c.offsetLeft - (chipRow.clientWidth - c.offsetWidth) / 2, behavior: 'auto' }); }catch(e){}   // 칩 줄만 움직인다(scrollIntoView 는 바깥 화면까지 같이 밀었다)
           prevB.style.opacity = i === 0 ? '.4' : '1'; nextB.style.opacity = i === myOrganizations.length - 1 ? '.4' : '1';
           if(save){ try{ localStorage.setItem('ps_org_slide', myOrganizations[i].id); }catch(e){} }
@@ -9667,7 +9668,7 @@ document.addEventListener('click', function(e){
         slider.addEventListener('scroll', ()=>{
           if(slider.scrollTop) slider.scrollTop = 0;   // 입력칸 포커스 등으로 카드 칸이 위아래로 밀려도 바로 제자리로
           if(raf) return;
-          raf = requestAnimationFrame(()=>{ raf = 0; if(Date.now() < lockUntil) return; syncFromScroll(); });
+          raf = requestAnimationFrame(()=>{ raf = 0; fade(); if(Date.now() < lockUntil) return; syncFromScroll(); });
         });
         // 입력칸에 글자를 쓰는 동안에는 옆으로 넘어가지 않게 한다
         slider.addEventListener('focusin', (e)=>{ if(e.target && /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) slider.style.overflowX = 'hidden'; });
@@ -9678,7 +9679,7 @@ document.addEventListener('click', function(e){
         orgCarouselInit = ()=>{
           let start = myOrganizations.findIndex(o => o.id === (function(){ try{ return localStorage.getItem('ps_org_slide'); }catch(e){ return null; } })());
           if(start < 0) start = Math.max(0, myOrganizations.findIndex(o => o.id === activeOrganizationId));
-          requestAnimationFrame(()=>{ go(start, false); fitHeight(); });
+          requestAnimationFrame(()=>{ slider.style.transition = 'none'; go(start, false); fitHeight(); fade(); setTimeout(()=>{ slider.style.transition = 'height .28s ease'; }, 50); });
         };
         orgCarouselSlides = slides;
       }
@@ -9688,14 +9689,14 @@ document.addEventListener('click', function(e){
         const isManager = (myRole === 'Owner' || myRole === 'Admin');
 
         const orgBox = document.createElement('div');
-        orgBox.style.cssText = 'background:var(--panel-2); border:' + (isSelectedOrg ? '2px solid var(--accent)' : '1px solid var(--line)') + '; border-radius:6px; padding:10px 12px; margin-bottom:12px;' +
-          (orgTarget !== orgSection ? ' flex:0 0 100%; box-sizing:border-box; min-width:0; scroll-snap-align:start; margin-bottom:0;' : '');
+        orgBox.style.cssText = 'background:var(--panel-2); border:' + (isSelectedOrg ? '2px solid var(--amber)' : '1px solid var(--line)') + '; border-radius:6px; padding:10px 12px; margin-bottom:12px;' +
+          (orgTarget !== orgSection ? ' flex:0 0 100%; box-sizing:border-box; min-width:0; scroll-snap-align:center; scroll-snap-stop:always; margin-bottom:0; transition:opacity .2s, transform .2s;' : '');
         
         const headRow = document.createElement('div');
         headRow.style.cssText = 'display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px;';
         const orgHead = document.createElement('div');
         orgHead.style.cssText = 'font-weight:700; font-size:13px; min-width:0; flex:1 1 auto; word-break:break-word;';
-        orgHead.innerHTML = escapeHtml(org.name) + ' <span style="font-weight:normal; font-size:12px; padding:2px 6px; border-radius:4px; background:var(--panel); border:1px solid var(--line); color:var(--text);">' + escapeHtml(myRole === 'Owner' ? 'Admin' : myRole) + '</span>' + (isSelectedOrg ? ' <span style="color:var(--accent); font-size:12px;">[활성]</span>' : '');
+        orgHead.innerHTML = escapeHtml(org.name) + ' <span style="font-weight:normal; font-size:12px; padding:2px 6px; border-radius:4px; background:var(--panel); border:1px solid var(--line); color:var(--text);">' + escapeHtml(myRole === 'Owner' ? 'Admin' : myRole) + '</span>' + (isSelectedOrg ? ' <span style="color:var(--amber-text); font-size:12px;">[활성]</span>' : '');
         headRow.appendChild(orgHead);
 
         if(!isSelectedOrg){
