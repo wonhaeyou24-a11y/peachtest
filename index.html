@@ -3809,7 +3809,7 @@ document.addEventListener('click', function(e){
   // 빌드 식별자 — service-worker.js 의 CACHE_NAME 과 함께 올린다. 진단로그의
   // "앱 시작" 항목에 찍혀서, 두 기기가 서로 다른 버전을 쓰고 있는지(=한쪽 PWA가
   // 옛 캐시를 물고 있는지) 바로 확인할 수 있다.
-  const PS_BUILD = 'v244';
+  const PS_BUILD = 'v245';
   try{ window.__PS_BUILD = PS_BUILD; }catch(e){}
   try{
     document.addEventListener('DOMContentLoaded', ()=>{
@@ -15960,13 +15960,15 @@ document.addEventListener('click', function(e){
           });
           row.appendChild(btn);
           if(isTrash){
-            // v242: 삭제 보관함 프로젝트의 사진을 30일 기다리지 않고 바로 정리한다.
-            //  · 이 프로젝트에서만 쓰던 사진만 지운다(다른 프로젝트 — 사용 중·보관 중 모두 — 가 쓰는 사진은 남긴다)
-            //  · 내 폴더 사진만(남의 폴더는 건너뜀) · 프로젝트 이름을 입력해야 진행 · 지운 뒤에는 복원해도 사진이 없다
-            const photoBtn = mk('button', 'flex:1;', '🧹 사진 바로 정리');
-            photoBtn.className = 'danger ghost';
-            photoBtn.addEventListener('click', async ()=>{
-              photoBtn.disabled = true;
+            // v245: 삭제 보관함 프로젝트를 30일 기다리지 않고 "완전 삭제" — 사진 파일 + 프로젝트 기록(지점·시설물·도면)을 한 번에.
+            //  · 사진: 이 프로젝트에서만 쓰던 내 폴더 사진만 지운다(다른 프로젝트가 같이 쓰는 사진은 남김)
+            //  · 사진이 서버에서 실제로 사라진 것을 확인한 뒤에만 기록을 지운다(사진이 남았으면 기록도 남겨 다시 시도할 수 있게)
+            //  · 기록 삭제는 서버 함수 ps_purge_project (보관함에 있는 프로젝트만, 삭제 권한은 기존과 같음)
+            const purgeBtn = mk('button', 'flex:1;', '🗑 완전 삭제');
+            purgeBtn.className = 'danger ghost';
+            purgeBtn.addEventListener('click', async ()=>{
+              purgeBtn.disabled = true;
+              const T = '프로젝트 완전 삭제';
               try{
                 const uid = myUserId();
                 const [dmg, fmk] = await Promise.all([
@@ -15989,16 +15991,16 @@ document.addEventListener('click', function(e){
                 const sharedN = mineRefs.size - mine.length;
                 const names0 = await listOwnPhotoNames(uid);                       // 지금 서버에 실제로 있는 내 파일
                 const mineOwn = mine.filter(ref => uid && ref.indexOf(uid + '/') === 0 && names0.has(ref));
-                if(mineOwn.length === 0){
-                  await psAlert('지울 사진이 없어요\n(이 프로젝트 전용 사진 파일이 서버에 없습니다)', { title: '사진 바로 정리' });
-                  return;
-                }
-                const ok = await psConfirm('"' + p.name + '"\n전용 사진 ' + mineOwn.length + '장을 서버에서 지웁니다.' +
-                  (sharedN ? '\n(다른 프로젝트와 같이 쓰는 ' + sharedN + '장은 남깁니다)' : '') +
-                  '\n삭제하면 되돌릴 수 없고, 복원해도 사진은 돌아오지 않습니다.' +
-                  '\n(휴대폰에도 이 프로젝트가 있으면 먼저 지워 주세요)', { level: 'danger', title: '사진 바로 정리', okText: '사진 삭제', typeText: p.name });
+                const foreignN = mine.filter(ref => !uid || ref.indexOf(uid + '/') !== 0).length;   // 다른 계정 폴더(내가 못 지움)
+                const ptN = ptCnt[p.id] || 0, facN = facCnt[p.id] || 0;
+                const ok = await psConfirm('"' + p.name + '"\n사진 ' + mineOwn.length + '장 · 지점 ' + ptN + '개 · 시설물 ' + facN + '개를 서버에서 완전히 지웁니다.' +
+                  (sharedN ? '\n(다른 프로젝트와 같이 쓰는 사진 ' + sharedN + '장은 남깁니다)' : '') +
+                  (foreignN ? '\n(다른 계정이 올린 사진 ' + foreignN + '장은 남깁니다)' : '') +
+                  '\n삭제하면 되돌릴 수 없습니다.' +
+                  '\n(휴대폰에도 이 프로젝트가 있으면 먼저 지워 주세요)', { level: 'danger', title: T, okText: '완전 삭제', typeText: p.name });
                 if(!ok) return;
-                photoBtn.textContent = '지우는 중…';
+                purgeBtn.textContent = '지우는 중…';
+                // 1) 사진 파일
                 let deleted = 0, failed = 0;
                 for(let i = 0; i < mineOwn.length; i += 100){
                   const batch = mineOwn.slice(i, i + 100);
@@ -16008,21 +16010,37 @@ document.addEventListener('click', function(e){
                   }catch(e){ failed += batch.length; }
                 }
                 // 지웠다는 응답만 믿지 않고, 서버 파일 목록을 다시 읽어 실제로 사라졌는지 확인한다
-                let remaining = null;
-                try{ const left = await listOwnPhotoNames(uid); remaining = mineOwn.filter(x => left.has(x)).length; }catch(e){}
-                var __psCleanRes = { deleted, failed, remaining, total: mineOwn.length, shared: sharedN };
-                try{ logActivity('삭제 보관함 사진 바로 정리', '"' + p.name + '" ' + deleted + '장 삭제' + (failed ? ' / 실패 ' + failed + '장' : '') + (remaining != null ? ' / 서버 남음 ' + remaining + '장' : '')); }catch(e){}
-                try{ diagLog('cloud', '삭제 보관함 사진 바로 정리', { deleted, failed, remaining, shared: sharedN, projectId: p.id }); }catch(e){}
-                if(remaining === 0) await psAlert('✅ 사진 ' + __psCleanRes.total + '장을 지웠어요\n(서버에서 다시 확인했어요 · 남은 파일 0장)', { title: '사진 바로 정리' });
-                else if(remaining == null) await psAlert('✅ ' + deleted + '장을 지웠어요' + (failed ? '\n⚠ ' + failed + '장은 실패했어요' : '') + '\n(서버 확인은 하지 못했어요)', { title: '사진 바로 정리' });
-                else await psAlert('⚠ ' + remaining + '장이 서버에 남아 있어요\n(' + deleted + '장 삭제 · 실패 ' + failed + '장) 다시 눌러 주세요', { title: '사진 바로 정리', level: 'warn' });
+                let remaining = 0;
+                if(mineOwn.length){
+                  try{ const left = await listOwnPhotoNames(uid); remaining = mineOwn.filter(x => left.has(x)).length; }catch(e){ remaining = null; }
+                }
+                if(remaining !== 0){
+                  try{ diagLog('cloud', '프로젝트 완전 삭제 중단(사진이 남음)', { deleted, failed, remaining, projectId: p.id }); }catch(e){}
+                  await psAlert('⚠ 사진 ' + (remaining == null ? '삭제를 확인하지 못했어요' : remaining + '장이 서버에 남아 있어요') + '\n프로젝트 기록은 지우지 않았어요. 다시 눌러 주세요.', { title: T, level: 'warn' });
+                  return;
+                }
+                // 2) 프로젝트 기록
+                const { data: res, error: rpcErr } = await supabaseClient.rpc('ps_purge_project', { p_project_id: p.id });
+                if(rpcErr){
+                  try{ diagLog('cloud', '프로젝트 완전 삭제: 기록 삭제 실패', { err: rpcErr.message, projectId: p.id }); }catch(e){}
+                  await psAlert('⚠ 사진 ' + deleted + '장은 지웠지만 프로젝트 기록을 지우지 못했어요\n(' + rpcErr.message + ')\n다시 눌러 주세요.', { title: T, level: 'warn' });
+                  return;
+                }
+                // 3) 실제로 사라졌는지 다시 확인
+                let gone = null;
+                try{ const { data: chk } = await supabaseClient.from('ps_projects').select('id').eq('id', p.id); gone = !(chk && chk.length); }catch(e){}
+                try{ logActivity('삭제 보관함 프로젝트 완전 삭제', '"' + p.name + '" 사진 ' + deleted + '장 · 지점 ' + ((res && res.points) || 0) + '개 · 시설물 ' + ((res && res.facilities) || 0) + '개'); }catch(e){}
+                try{ diagLog('cloud', '프로젝트 완전 삭제', { photos: deleted, res, gone, shared: sharedN, projectId: p.id }); }catch(e){}
+                await psAlert((gone === false ? '⚠ 기록이 아직 남아 있어요\n' : '✅ 완전히 지웠어요\n') +
+                  '사진 ' + deleted + '장 · 지점 ' + ((res && res.points) || 0) + '개 · 시설물 ' + ((res && res.facilities) || 0) + '개' +
+                  (gone === true ? '\n(서버에서 다시 확인했어요)' : (gone === null ? '\n(서버 확인은 하지 못했어요)' : '')), { title: T, level: gone === false ? 'warn' : undefined });
               }catch(e){
-                await psAlert('정리하지 못했어요\n(' + ((e && e.message) || e) + ')', { title: '사진 바로 정리', level: 'warn' });
+                await psAlert('지우지 못했어요\n(' + ((e && e.message) || e) + ')', { title: T, level: 'warn' });
               }finally{
                 renderCloudManager();
               }
             });
-            row.appendChild(photoBtn);
+            row.appendChild(purgeBtn);
           }
           c.appendChild(row);
         } else {
