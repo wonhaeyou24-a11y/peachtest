@@ -3834,7 +3834,7 @@ document.addEventListener('click', function(e){
   // 빌드 식별자 — service-worker.js 의 CACHE_NAME 과 함께 올린다. 진단로그의
   // "앱 시작" 항목에 찍혀서, 두 기기가 서로 다른 버전을 쓰고 있는지(=한쪽 PWA가
   // 옛 캐시를 물고 있는지) 바로 확인할 수 있다.
-  const PS_BUILD = 'v259';
+  const PS_BUILD = 'v260';
   try{ window.__PS_BUILD = PS_BUILD; }catch(e){}
   try{
     document.addEventListener('DOMContentLoaded', ()=>{
@@ -9711,7 +9711,7 @@ document.addEventListener('click', function(e){
         orgCarouselInit = ()=>{
           let start = myOrganizations.findIndex(o => o.id === (function(){ try{ return localStorage.getItem('ps_org_slide'); }catch(e){ return null; } })());
           if(start < 0) start = Math.max(0, myOrganizations.findIndex(o => o.id === activeOrganizationId));
-          requestAnimationFrame(()=>{ go(start, false); });
+          go(start, false); requestAnimationFrame(()=>{ if(slider.clientWidth) go(start, false); });   // 창이 이미 보이는 상태면 바로 제자리에(첫 칸이 잠깐 보였다 옮겨지는 깜박임 방지)
         };
         orgCarouselSlides = slides;
       }
@@ -9792,7 +9792,7 @@ document.addEventListener('click', function(e){
         memberSec.appendChild(memFold.wrap);
 
         const memberListDiv = document.createElement('div');
-        memberListDiv.style.cssText = 'font-size:12px; color:var(--text);';
+        memberListDiv.style.cssText = 'font-size:12px; color:var(--text); min-height:48px;';
         memberListDiv.innerHTML = psLoadingHtml('팀원 불러오는 중');
         memFold.body.appendChild(memberListDiv);
         orgBox.appendChild(memberSec);
@@ -10113,17 +10113,17 @@ document.addEventListener('click', function(e){
   }
 
   btnCloudSync.addEventListener('click', ()=>{
-    moreModal.style.display = 'none';
     cloudSyncView = 'cloud';
+    cloudSyncModal.style.display = 'flex';   // v260: 새 창을 먼저 보이고(같은 화면 그리기 안에서) 내용을 채운 뒤 더보기를 닫는다 — 사이에 빈 화면이 비치지 않게
     renderCloudSyncBody();
-    cloudSyncModal.style.display = 'flex';
+    moreModal.style.display = 'none';
   });
   const btnOrgManage = document.getElementById('btnOrgManage');
   if(btnOrgManage) btnOrgManage.addEventListener('click', ()=>{
-    moreModal.style.display = 'none';
     cloudSyncView = 'org';
-    renderCloudSyncBody();
     cloudSyncModal.style.display = 'flex';
+    renderCloudSyncBody();
+    moreModal.style.display = 'none';
   });
   closeCloudSync.addEventListener('click', ()=>{ lastInviteLink = null; cloudSyncModal.style.display = 'none'; });
   cloudSyncModal.addEventListener('click', (e)=>{ if(e.target === cloudSyncModal){ lastInviteLink = null; cloudSyncModal.style.display = 'none'; } });
@@ -19577,7 +19577,7 @@ document.addEventListener('click', function(e){
   // 에도 안 걸린 blob뿐이다. 그래도 삭제는 되돌릴 수 없으니 자동으로 지우지 않고
   // 사용자가 개수·용량을 직접 보고 승인한 뒤에만 지운다.
   btnCleanOrphanPhotos.addEventListener('click', async ()=>{
-    moreModal.style.display = 'none';
+    // v260: 더보기를 닫지 않는다 — 안내창·확인창이 더보기 위에 뜨고, 끝나면 더보기에 그대로 남는다(예전엔 메인 화면으로 나가 버렸다)
     // 안전장치: 시설물이 하나도 없는 상태면 모든 사진이 "주인 없음"으로 보이므로 실행을 막는다
     // (기록을 못 읽고 빈 상태로 시작한 경우 사진 원본이 전부 지워질 수 있다).
     if(!(sites || []).length){
@@ -28528,13 +28528,16 @@ document.addEventListener('click', function(e){
     if(n.classList && n.classList.contains('modal-backdrop') && added && vis(n)) shown(n);
   }
   new MutationObserver(recs => {
+    // 같은 순간에 일어난 변화는 "닫힘"을 먼저 처리한 뒤 "열림"을 처리한다(순서와 상관없이 창 전환으로 알아보도록)
+    const ups = [];
     for(const r of recs){
       if(r.type === 'attributes'){
         const el = r.target; if(!el.classList || !el.classList.contains('modal-backdrop')) continue;
         const was = /display:\s*(flex|block)/.test(r.oldValue || ''), now = vis(el);
-        if(now && !was) shown(el); else if(!now && was) hidden(el);
-      } else r.addedNodes.forEach(n => onNode(n, true));
+        if(now && !was) ups.push(el); else if(!now && was) hidden(el);
+      } else r.addedNodes.forEach(n => { if(n && n.nodeType === 1 && n.classList && n.classList.contains('modal-backdrop') && vis(n)) ups.push(n); });
     }
+    ups.forEach(el => { if(vis(el)) shown(el); });
   }).observe(document.documentElement, { subtree:true, childList:true, attributes:true, attributeFilter:['style'], attributeOldValue:true });
 })();
 </script>
