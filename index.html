@@ -2674,6 +2674,11 @@ html{ touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
 @supports (height: 100dvh){
   .modal{ max-height: 85dvh; }
   .modal-backdrop > .modal[style*="vh"]{ max-height: 92dvh !important; }
+  /* v257: 창 안쪽 스크롤 칸이 위아래 + 좌우로 같이 움직이던 문제 — 가로 스크롤을 막고 바깥 화면으로 번지지 않게 한다 */
+  .modal-backdrop > .modal > div[style*="overflow-y:auto"], #dmVersionsModal #dvBody{ overflow-x:hidden !important; overscroll-behavior:contain; min-width:0; }
+  #dmVersionsModal #dvBody table{ width:100%; max-width:100%; }
+  #dmVersionsModal #dvBody td, #dmVersionsModal #dvBody th{ white-space:normal !important; min-width:0; overflow-wrap:anywhere; word-break:break-word; }
+  #dmVersionsModal #dvBody button{ white-space:normal; max-width:100%; }
   #captureModal .modal{ max-height: 97dvh; }
   #captureModal video{ height: 62dvh; }
   @media (max-width: 480px){ #captureModal video{ height: 56dvh; } }
@@ -3820,7 +3825,7 @@ document.addEventListener('click', function(e){
   // 빌드 식별자 — service-worker.js 의 CACHE_NAME 과 함께 올린다. 진단로그의
   // "앱 시작" 항목에 찍혀서, 두 기기가 서로 다른 버전을 쓰고 있는지(=한쪽 PWA가
   // 옛 캐시를 물고 있는지) 바로 확인할 수 있다.
-  const PS_BUILD = 'v256';
+  const PS_BUILD = 'v257';
   try{ window.__PS_BUILD = PS_BUILD; }catch(e){}
   try{
     document.addEventListener('DOMContentLoaded', ()=>{
