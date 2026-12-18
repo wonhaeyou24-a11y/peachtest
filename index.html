@@ -3938,7 +3938,7 @@ document.addEventListener('click', function(e){
   // 빌드 식별자 — service-worker.js 의 CACHE_NAME 과 함께 올린다. 진단로그의
   // "앱 시작" 항목에 찍혀서, 두 기기가 서로 다른 버전을 쓰고 있는지(=한쪽 PWA가
   // 옛 캐시를 물고 있는지) 바로 확인할 수 있다.
-  const PS_BUILD = 'v270';
+  const PS_BUILD = 'v271';
   try{ window.__PS_BUILD = PS_BUILD; }catch(e){}
   try{
     document.addEventListener('DOMContentLoaded', ()=>{
@@ -17152,11 +17152,9 @@ document.addEventListener('click', function(e){
   // 더보기의 각 버튼은 moreModal을 숨기고 자기 기능창을 연다(호출부가 ~25곳이라
   // 하나하나 안 고치고 옵저버로 공통 처리). 사용자가 X/배경으로 더보기를 "직접"
   // 닫은 경우엔 복귀하지 않는다.
-  let moreReturnArmed = false, moreArmTimer = 0, moreHiddenAt = 0, pickerFromMore = null;
+  let moreReturnArmed = false, moreArmTimer = 0, moreHiddenAt = 0;
   // v263: 더보기를 닫고 시작한 기능이 "안내만 띄우고 끝나는" 경우(대상 없음·준비 안 됨 등)에는 메인으로 나가지 않고 더보기로 돌려 놓는다
   function reopenMoreMenu(){ if(!isBackdropOpen(moreModal) && !Array.from(document.querySelectorAll('.modal-backdrop')).some(el => el !== moreModal && isBackdropOpen(el))){ moreReturnArmed = false; moreModal.style.display = 'flex'; } }
-  // v270: 파일을 고르는 기능(전차자료·사진 일괄 가져오기)이 끝나거나 취소되면 더보기로 돌아온다
-  function pickerDone(k){ if(pickerFromMore === k){ pickerFromMore = null; reopenMoreMenu(); } }
   function isBackdropOpen(el){ return el && (el.style.display === 'flex' || el.style.display === 'block'); }
   const moreDisplayObs = new MutationObserver(()=>{
     if(isBackdropOpen(moreModal)) return;
@@ -17232,8 +17230,7 @@ document.addEventListener('click', function(e){
       const a = el && el.querySelector('#psProgActions'); if(a) a.style.display = 'none';
       const h = el && el.querySelector('#psProgHint'); if(h) h.style.display = '';
     }
-    let progressResume = false;
-    function hide(){ if(el) el.style.display = 'none'; hideActions(); if(tick){ clearInterval(tick); tick = null; } state = 'idle'; if(progressResume){ progressResume = false; setTimeout(reopenMoreMenu, 60); } }
+    function hide(){ if(el) el.style.display = 'none'; hideActions(); if(tick){ clearInterval(tick); tick = null; } state = 'idle'; }
     // Blob을 파일로 저장(다운로드). 블롭 주소는 바로 지우지 않고 한참 뒤에 지운다 —
     // 바로 지우면 아이폰 사파리에서 다운로드가 시작되기 전에 파일이 사라져 "내보내지지 않음"이 된다.
     function saveBlob(blob, filename){
@@ -17261,7 +17258,6 @@ document.addEventListener('click', function(e){
       // 시작하고, 화면이 실제로 그려질 때까지 기다린다(그 뒤에 무거운 작업을 시작해야 창이 보인다)
       async start(title, detail){
         build(); clearTimeout(hideTimer); hideActions();
-        progressResume = (Date.now() - moreHiddenAt) < 8000;   // 더보기에서 시작한 작업이면 끝난 뒤 더보기로 돌아온다
         state = 'running'; t0 = Date.now();
         titleEl.textContent = title; detailEl.textContent = detail || '';
         timeEl.textContent = '0초'; setIndeterminate(true);
@@ -17379,7 +17375,7 @@ document.addEventListener('click', function(e){
   }
 
   btnSaveWork.addEventListener('click', async ()=>{
-    moreModal.style.display = 'none';
+    // v271: 더보기는 그대로 두고 그 위에 진행창·안내창을 띄운다(닫았다 다시 여는 깜박임이 없다)
     if(!baseImageSrc){ alert('백업할 현재 시설물 작업이 없습니다.'); reopenMoreMenu(); return; }
     await psProgress.start('백업 파일 만드는 중…', (currentSiteName() || '시설물') + ' · 사진 원본을 모으는 중');
     try{
@@ -18383,7 +18379,7 @@ document.addEventListener('click', function(e){
   // 손상현황 통합표를 한 파일로 모은다. (사진 원본은 필요 없음 — buildDamageInventory는
   // 마커/손상 메타데이터만 읽는다. 모든 시설물 데이터는 이미 sites[]에 들어있다.)
   btnProjectDamageExcel.addEventListener('click', async ()=>{
-    moreModal.style.display = 'none';
+    // v271: 더보기는 그대로 두고 그 위에 진행창·안내창을 띄운다(닫았다 다시 여는 깜박임이 없다)
     const project = projects.find(p => p.id === currentProjectId);
     if(!project){ alert('프로젝트를 먼저 선택해주세요.'); reopenMoreMenu(); return; }
     commitLiveToCurrentSite();
@@ -18833,14 +18829,12 @@ document.addEventListener('click', function(e){
     priorImportInput.click();
   }
   document.getElementById('btnPriorImport').addEventListener('click', ()=>{
-    moreModal.style.display = 'none';
+    // v271: 더보기는 그대로 두고 그 위에 진행창·안내창을 띄운다(닫았다 다시 여는 깜박임이 없다)
     if(!currentProjectId || !projects.find(p => p.id === currentProjectId)){ alert('프로젝트를 먼저 만들거나 선택해 주세요.'); reopenMoreMenu(); return; }
-    pickerFromMore = 'prior';
     openPriorImportPicker('add');
   });
   document.getElementById('npPriorImport').addEventListener('click', ()=>{
     if(!npName.value.trim()){ alert('프로젝트명을 먼저 입력해주세요.'); npName.focus(); return; }
-    pickerFromMore = null;
     openPriorImportPicker('new');
   });
   // 파일 이름으로 짝 맞추기: "<이름>_사전자료정리.json" ↔ "<이름>_전차손상사진.zip"
@@ -18971,8 +18965,7 @@ document.addEventListener('click', function(e){
       alert('전차 사진을 연결하는 중 오류가 발생했습니다: ' + (e && e.message || e));
     }
   }
-  priorImportInput.addEventListener('cancel', ()=> pickerDone('prior'));
-  priorImportInput.addEventListener('change', async ()=>{ try{ await priorImportRun(); } finally { pickerDone('prior'); } });
+  priorImportInput.addEventListener('change', async ()=>{ await priorImportRun(); });
   async function priorImportRun(){
     const all = Array.from(priorImportInput.files || []);
     if(!all.length) return;
@@ -19850,7 +19843,7 @@ document.addEventListener('click', function(e){
 
   // ---------- 주소 자동 변환 (Nominatim, 온라인일 때 수동 실행) ----------
   btnGeocode.addEventListener('click', async ()=>{
-    moreModal.style.display = 'none';
+    // v271: 더보기는 그대로 두고 그 위에 진행창·안내창을 띄운다(닫았다 다시 여는 깜박임이 없다)
     if(!navigator.onLine){ alert('오프라인 상태입니다. 인터넷 연결 후 다시 시도해주세요.'); reopenMoreMenu(); return; }
     const targets = markers.filter(m => m.lat != null && !m.address);
     if(targets.length === 0){ alert('주소 변환이 필요한 지점이 없습니다.'); reopenMoreMenu(); return; }
@@ -19880,14 +19873,12 @@ document.addEventListener('click', function(e){
   let noGpsSequence = []; // 전체 가져온 순서: [{lat,lng,resolved}] — 이전/다음 위치 참조용
 
   btnBulkImport.addEventListener('click', ()=>{
-    moreModal.style.display = 'none';
-    if(!currentSiteId){ alert('먼저 시설물을 선택하거나 새로 추가하세요.'); reopenMoreMenu(); return; }
-    pickerFromMore = 'bulk';
+    if(!currentSiteId){ alert('먼저 시설물을 선택하거나 새로 추가하세요.'); return; }   // 안내창은 더보기 위에 뜬다
+    moreReturnArmed = false; moreModal.dataset.explicitClose = '1'; moreModal.style.display = 'none';   // 지도 위에서 이어 작업하므로 더보기는 닫고 돌아오지 않는다
     bulkImportInput.click();
   });
 
-  bulkImportInput.addEventListener('cancel', ()=> pickerDone('bulk'));
-  bulkImportInput.addEventListener('change', async (e)=>{ try{ await bulkImportRun(e); } finally { pickerDone('bulk'); } });
+  bulkImportInput.addEventListener('change', async (e)=>{ await bulkImportRun(e); });
   async function bulkImportRun(e){
     const rawFiles = Array.from(e.target.files || []);
     if(rawFiles.length === 0) return;
@@ -25475,7 +25466,7 @@ document.addEventListener('click', function(e){
     return t || (fallback || '이름없음');
   }
   document.getElementById('btnZipProject').addEventListener('click', async ()=>{
-    moreModal.style.display = 'none';
+    // v271: 더보기는 그대로 두고 그 위에 진행창·안내창을 띄운다(닫았다 다시 여는 깜박임이 없다)
     const project = projects.find(pj => pj.id === currentProjectId);
     if(!project){ alert('프로젝트를 먼저 선택해주세요.'); reopenMoreMenu(); return; }
     if(typeof JSZip === 'undefined'){ alert('ZIP 기능을 아직 이 기기에 준비하지 못했습니다.\n인터넷이 연결된 곳에서 앱을 한 번 열어주세요.'); reopenMoreMenu(); return; }
@@ -25591,7 +25582,7 @@ document.addEventListener('click', function(e){
   });
 
   btnZip.addEventListener('click', async ()=>{
-    moreModal.style.display = 'none';
+    // v271: 더보기는 그대로 두고 그 위에 진행창·안내창을 띄운다(닫았다 다시 여는 깜박임이 없다)
     if(!baseImageSrc && markers.length === 0){ alert('내보낼 기록이 없습니다.'); reopenMoreMenu(); return; }
     btnZip.disabled = true;
     const originalLabel = btnZip.textContent;
@@ -25679,7 +25670,7 @@ document.addEventListener('click', function(e){
   }
 
   btnWord.addEventListener('click', async ()=>{
-    moreModal.style.display = 'none';
+    // v271: 더보기는 그대로 두고 그 위에 진행창·안내창을 띄운다(닫았다 다시 여는 깜박임이 없다)
     if(!baseImageSrc && markers.length === 0){ alert('내보낼 기록이 없습니다.'); reopenMoreMenu(); return; }
     if(typeof docx === 'undefined'){
       try{
@@ -26360,7 +26351,7 @@ document.addEventListener('click', function(e){
   }
 
   btnAppearanceReport.addEventListener('click', async ()=>{
-    moreModal.style.display = 'none';
+    // v271: 더보기는 그대로 두고 그 위에 진행창·안내창을 띄운다(닫았다 다시 여는 깜박임이 없다)
     const site = currentSiteObj();
     if(!site){ alert('시설물을 먼저 선택해주세요.'); reopenMoreMenu(); return; }
     if((markers || []).length === 0 && !baseImageSrc){ alert('내보낼 조사 기록이 없습니다.'); reopenMoreMenu(); return; }
@@ -26407,7 +26398,7 @@ document.addEventListener('click', function(e){
   // 화면에 실제로 그 시설물들을 불러오지 않는다(현재 보고 있는 시설물 화면은 안 바뀜) —
   // 각 시설물의 site.markers/site.drawings를 직접 읽기 때문에 가능하다(6-Word).
   btnAppearanceReportProject.addEventListener('click', async ()=>{
-    moreModal.style.display = 'none';
+    // v271: 더보기는 그대로 두고 그 위에 진행창·안내창을 띄운다(닫았다 다시 여는 깜박임이 없다)
     const project = projects.find(p => p.id === currentProjectId);
     if(!project){ alert('프로젝트를 먼저 선택해주세요.'); reopenMoreMenu(); return; }
     commitLiveToCurrentSite();
