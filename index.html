@@ -2039,6 +2039,8 @@
   .psd-warn .psd-num{ background:rgba(229,168,59,.45); } .psd-danger .psd-num{ background:rgba(221,51,51,.22); }
   .psd-choice{ font-weight:700; }
   .psd-bad{ background:rgba(221,51,51,.18); color:#b91c1c; font-weight:900; border-radius:4px; padding:0 3px; }
+  .psd-type{ margin-top:10px; } .psd-type input{ width:100%; box-sizing:border-box; min-height:42px; font-size:15px; padding:6px 10px; border-radius:8px; border:1px solid var(--line); background:var(--panel-2); color:var(--text); font-family:inherit; }
+  .psd-err{ color:#b91c1c; font-size:12px; font-weight:700; min-height:16px; margin-top:4px; }
   .psd-actions{ display:flex; gap:8px; padding:10px 16px 14px; border-top:1px solid var(--line); }
   .psd-actions button{ flex:1; min-height:46px; border-radius:10px; font-size:15px; font-weight:800; border:1px solid var(--line); background:var(--panel-2); color:var(--text); cursor:pointer; font-family:inherit; }
   .psd-actions .psd-primary{ background:#3b82f6; border-color:#3b82f6; color:#fff; }
@@ -3807,7 +3809,7 @@ document.addEventListener('click', function(e){
   // 빌드 식별자 — service-worker.js 의 CACHE_NAME 과 함께 올린다. 진단로그의
   // "앱 시작" 항목에 찍혀서, 두 기기가 서로 다른 버전을 쓰고 있는지(=한쪽 PWA가
   // 옛 캐시를 물고 있는지) 바로 확인할 수 있다.
-  const PS_BUILD = 'v243';
+  const PS_BUILD = 'v244';
   try{ window.__PS_BUILD = PS_BUILD; }catch(e){}
   try{
     document.addEventListener('DOMContentLoaded', ()=>{
@@ -3890,11 +3892,21 @@ document.addEventListener('click', function(e){
     const TITLES = { info: ['ℹ️', '알림'], warn: ['⚠️', '확인이 필요합니다'], danger: ['🛑', '주의 — 되돌릴 수 없을 수 있습니다'], ok: ['✅', '완료'] };
     const conf = job.kind === 'confirm';
     const [icon, title0] = TITLES[level] || TITLES.info;
-    const title = conf && level === 'info' ? '확인' : (conf && level === 'ok' ? '확인' : title0);
+    const title = job.title || (conf && level === 'info' ? '확인' : (conf && level === 'ok' ? '확인' : title0));
     const ov = document.createElement('div'); ov.className = 'psd-overlay'; ov.setAttribute('role', 'alertdialog'); ov.setAttribute('aria-modal', 'true');
     ov.innerHTML = '<div class="psd-card lv-' + level + '"><div class="psd-head"><span>' + icon + '</span><span>' + title + '</span></div><div class="psd-body">' + psdFormat(job.msg) + '</div><div class="psd-actions">' +
       (conf ? '<button type="button" class="psd-cancel">취소</button>' : '') + '<button type="button" class="psd-primary psd-ok-btn">확인</button></div></div>';
     document.body.appendChild(ov);
+    // v244: 이름을 똑같이 입력해야 진행하는 확인창(기본 prompt 대신) — 틀리면 창 안에서 바로 알려 준다
+    let typeInput = null;
+    if(job.typeText){
+      const box = document.createElement('div'); box.className = 'psd-type';
+      typeInput = document.createElement('input'); typeInput.type = 'text'; typeInput.placeholder = '이름을 똑같이 입력'; typeInput.autocomplete = 'off';
+      const err = document.createElement('div'); err.className = 'psd-err';
+      box.appendChild(typeInput); box.appendChild(err);
+      ov.querySelector('.psd-body').appendChild(box);
+      typeInput.addEventListener('input', ()=>{ err.textContent = ''; });
+    }
     const okBtn = ov.querySelector('.psd-ok-btn'), cancelBtn = ov.querySelector('.psd-cancel');
     if(job.okText && okBtn) okBtn.textContent = job.okText;
     let done = false;
@@ -3904,17 +3916,26 @@ document.addEventListener('click', function(e){
       else if(e.key === 'Tab'){ const btns = [cancelBtn, okBtn].filter(Boolean); const i = btns.indexOf(document.activeElement); e.preventDefault(); btns[(i + (e.shiftKey ? -1 : 1) + btns.length) % btns.length].focus(); }
     };
     document.addEventListener('keydown', onKey, true);
-    okBtn.addEventListener('click', ()=> finish(conf ? true : undefined));
+    const tryOk = ()=>{
+      if(typeInput && typeInput.value.trim() !== String(job.typeText).trim()){
+        const er = ov.querySelector('.psd-err'); if(er) er.textContent = '이름이 달라요. 똑같이 입력해 주세요.';
+        try{ typeInput.focus(); }catch(e){}
+        return;
+      }
+      finish(conf ? true : undefined);
+    };
+    okBtn.addEventListener('click', tryOk);
+    if(typeInput) typeInput.addEventListener('keydown', (e)=>{ if(e.key === 'Enter'){ e.preventDefault(); tryOk(); } });
     if(cancelBtn) cancelBtn.addEventListener('click', ()=> finish(false));
     // 위험한 확인창은 실수로 Enter 를 눌러도 진행되지 않도록 "취소"에 포커스를 둔다
-    setTimeout(()=>{ try{ (conf && (level === 'danger' || job.focusCancel) && cancelBtn ? cancelBtn : okBtn).focus(); }catch(e){} }, 30);
+    setTimeout(()=>{ try{ if(typeInput){ typeInput.focus(); } else { (conf && (level === 'danger' || job.focusCancel) && cancelBtn ? cancelBtn : okBtn).focus(); } }catch(e){} }, 30);
   }
-  function psAlert(msg, opts){ return new Promise(resolve => { psdQueue.push({ kind: 'alert', msg, level: opts && opts.level, resolve }); psdNext(); }); }
+  function psAlert(msg, opts){ return new Promise(resolve => { psdQueue.push({ kind: 'alert', msg, level: opts && opts.level, title: opts && opts.title, resolve }); psdNext(); }); }
   const psNativeConfirm = window.confirm, psNativeAlert = window.alert;
   function psConfirm(msg, opts){
     // 시험·자동화가 window.confirm 을 바꿔 끼웠으면 그것을 쓴다
     if(window.confirm !== psNativeConfirm) return Promise.resolve(window.confirm(msg));
-    return new Promise(resolve => { psdQueue.push({ kind: 'confirm', msg, level: opts && opts.level, focusCancel: !!(opts && opts.focusCancel), okText: opts && opts.okText, resolve }); psdNext(); });
+    return new Promise(resolve => { psdQueue.push({ kind: 'confirm', msg, level: opts && opts.level, focusCancel: !!(opts && opts.focusCancel), okText: opts && opts.okText, title: opts && opts.title, typeText: opts && opts.typeText, resolve }); psdNext(); });
   }
   try{
     window.alert = function(msg){ if(psIsToastable(msg)) showToast(msg); else psAlert(msg); };   // 예전 alert 처럼 기다리지 않고 순서대로 하나씩 띄운다
@@ -9889,10 +9910,8 @@ document.addEventListener('click', function(e){
           const unused = Math.max(0, Math.round((mb - Number(u.used_mb || 0)) * 10) / 10);
           out.innerHTML =
             '<div style="height:8px; background:var(--panel-2); border-radius:4px; overflow:hidden; margin:4px 0;"><div style="height:100%; width:' + pct + '%; background:' + color + ';"></div></div>' +
-            '<div>사진 저장소 <b>' + (Math.round(mb * 10) / 10) + ' MB</b> / ' + LIMIT_MB + ' MB (' + Math.round(mb / LIMIT_MB * 100) + '%) · ' + (u.storage_files || 0) + '장</div>' +
-            '<div style="color:var(--sub);">데이터베이스 ' + (Math.round(dbmb * 10) / 10) + ' MB' + (unused > 0 ? ' · 어디서도 안 쓰는 사진 ' + unused + ' MB' : '') + '</div>' +
-            (mb > LIMIT_MB ? '<div style="color:var(--danger, #e74c3c); margin-top:3px;">무료 한도(1GB)를 넘었습니다. 안 쓰는 프로젝트·사진을 정리해 주세요.</div>' : '') +
-            '<div style="color:var(--sub); margin-top:3px;">모든 사용자 합계 · 한도는 무료 요금제 기준(참고용)</div>';
+            '<div>사진 <b>' + (Math.round(mb * 10) / 10) + '</b> / ' + LIMIT_MB + ' MB (' + Math.round(mb / LIMIT_MB * 100) + '%) · ' + (u.storage_files || 0) + '장</div>' +
+            '<div style="color:' + (mb > LIMIT_MB ? 'var(--danger, #e74c3c)' : 'var(--sub)') + ';">DB ' + (Math.round(dbmb * 10) / 10) + ' MB' + (unused > 0 ? ' · 안 쓰는 사진 ' + unused + ' MB' : '') + (mb > LIMIT_MB ? ' · 무료 한도 초과' : '') + '</div>';
         }catch(e){
           out.innerHTML = '<span class="hint">용량을 불러오지 못했습니다: ' + escapeHtml((e && e.message) || String(e)) + '</span>';
         }
@@ -15806,6 +15825,18 @@ document.addEventListener('click', function(e){
     return { uid, unused, bytes, totalFiles: files.length };
   }
 
+  // 내 폴더의 사진 파일 이름 전부('내id/사진id'). 지운 뒤 실제로 없어졌는지 확인하는 데도 쓴다.
+  async function listOwnPhotoNames(uid){
+    const names = new Set();
+    for(let off = 0; off < 50000; off += 1000){
+      const { data, error } = await supabaseClient.storage.from('ps-photos').list(uid, { limit: 1000, offset: off });
+      if(error) throw error;
+      (data || []).forEach(f => names.add(uid + '/' + f.name));
+      if(!data || data.length < 1000) break;
+    }
+    return names;
+  }
+
   async function renderCloudManager(){
     cloudMgrBody.innerHTML = '<div class="hint">' + psLoadingHtml('클라우드에서 불러오는 중') + '</div>';
     if(!supabaseClient || !supabaseSession){ cloudMgrBody.innerHTML = '<div class="hint">로그인 후 사용할 수 있습니다.</div>'; return; }
@@ -15827,10 +15858,20 @@ document.addEventListener('click', function(e){
         drCnt[f.project_id] = (drCnt[f.project_id] || 0) + dr.ids.length;
         if(dr.capped) drCapped[f.project_id] = true;
       });
+      const projRefs = {};
       pts.forEach(r => {
         ptCnt[r.project_id] = (ptCnt[r.project_id] || 0) + 1;
         phCnt[r.project_id] = (phCnt[r.project_id] || 0) + (Array.isArray(r.ph) ? r.ph.length : 0);
+        if(Array.isArray(r.ph)) r.ph.forEach(x => { if(x && x.cloudRef){ (projRefs[r.project_id] = projRefs[r.project_id] || new Set()).add(x.cloudRef); } });
       });
+      // 삭제 보관함 카드에 "서버에 실제로 남은 사진 파일 수"를 보여 주기 위해 내 폴더 파일 목록을 읽는다(실패하면 생략)
+      let ownNames = null; const myUid0 = myUserId();
+      try{ if(myUid0) ownNames = await listOwnPhotoNames(myUid0); }catch(e){}
+      const srvCount = (pid)=>{
+        if(!ownNames || !projRefs[pid]) return null;
+        let n = 0; projRefs[pid].forEach(ref => { if(ref.indexOf(myUid0 + '/') !== 0 || ownNames.has(ref)) n++; });
+        return n;
+      };
 
       cloudMgrBody.innerHTML = '';
       const mk = (tag, css, html)=>{ const el = document.createElement(tag); if(css) el.style.cssText = css; if(html != null) el.innerHTML = html; return el; };
@@ -15838,11 +15879,10 @@ document.addEventListener('click', function(e){
       // --- 저장공간 현황 ---
       const usageBox = mk('div', 'border:1px solid var(--line); border-radius:8px; padding:10px; margin:10px 0; background:var(--panel-2);');
       if(usage){
-        usageBox.innerHTML = '<div style="font-weight:700; margin-bottom:4px;">클라우드 저장공간</div>' +
-          '<div style="font-size:12px; line-height:1.6;">데이터베이스(지점·시설물·도면): <b>' + usage.db_mb + ' MB</b><br>' +
-          '사진 저장소: <b>' + usage.storage_mb + ' MB</b> (' + usage.storage_files + '장)<br>' +
-          '└ 프로젝트에서 쓰는 사진: ' + usage.used_mb + ' MB (' + usage.used_files + '장)<br>' +
-          '└ 어디서도 안 쓰는 사진: ' + Math.max(0, Math.round((usage.storage_mb - usage.used_mb) * 10) / 10) + ' MB (' + Math.max(0, usage.storage_files - usage.used_files) + '장, 모든 사용자 합계)</div>';
+        const unusedMb = Math.max(0, Math.round((usage.storage_mb - usage.used_mb) * 10) / 10), unusedN = Math.max(0, usage.storage_files - usage.used_files);
+        usageBox.innerHTML = '<div style="font-weight:700; margin-bottom:4px;">서버 용량</div>' +
+          '<div style="font-size:12px; line-height:1.6;">사진 <b>' + usage.storage_mb + ' MB</b> (' + usage.storage_files + '장) · DB <b>' + usage.db_mb + ' MB</b><br>' +
+          '<span style="color:var(--sub);">안 쓰는 사진 ' + unusedMb + ' MB (' + unusedN + '장) · 전체 사용자 합계</span></div>';
       } else {
         usageBox.innerHTML = '<div class="hint">저장공간 현황을 불러오지 못했습니다.</div>';
       }
@@ -15853,10 +15893,10 @@ document.addEventListener('click', function(e){
         try{
           const r = await findUnusedCloudPhotos();
           if(r.unused.length === 0){
-            alert('정리할 사진이 없습니다.@@(내 폴더 ' + r.totalFiles + '장은 모두 프로젝트에서 쓰고 있거나 최근 3일 안에 올라온 것입니다)'.replace(/@@/g, '\n'));
+            await psAlert('정리할 사진이 없습니다\n(내 폴더 ' + r.totalFiles + '장은 모두 사용 중이거나 3일 이내)', { title: '안 쓰는 사진 정리', level: 'info' });
           } else {
             const mb = (r.bytes / 1048576).toFixed(1);
-            if(await psConfirm(('내 폴더에서 어느 프로젝트(삭제 보관함 포함)에서도 쓰지 않고 3일이 넘은 사진 ' + r.unused.length + '장(약 ' + mb + ' MB)을 찾았습니다.@@@@지우면 되돌릴 수 없습니다. 지울까요?').replace(/@@/g, '\n'))){
+            if(await psConfirm('안 쓰는 사진 ' + r.unused.length + '장 (약 ' + mb + ' MB)\n어느 프로젝트에서도 쓰지 않고 3일이 지난 사진입니다.\n삭제하면 되돌릴 수 없습니다.', { level: 'danger', title: '안 쓰는 사진 정리', okText: '삭제' })){
               let deleted = 0;
               const paths = r.unused.map(f => r.uid + '/' + f.name);
               for(let i = 0; i < paths.length; i += 100){
@@ -15864,10 +15904,10 @@ document.addEventListener('click', function(e){
                 if(!error) deleted += (data ? data.length : 0);
               }
               try{ logActivity('클라우드 안 쓰는 사진 정리', deleted + '장 삭제 (약 ' + mb + ' MB)'); }catch(e){}
-              alert(deleted + '장을 정리했습니다.');
+              await psAlert('✅ ' + deleted + '장을 지웠습니다' + (deleted < paths.length ? '\n⚠ ' + (paths.length - deleted) + '장은 지우지 못했어요. 다시 눌러 주세요.' : ''), { title: '안 쓰는 사진 정리' });
             }
           }
-        }catch(e){ alert('정리 중 오류가 발생했습니다: ' + ((e && e.message) || e)); }
+        }catch(e){ await psAlert('정리하지 못했어요\n(' + ((e && e.message) || e) + ')', { title: '안 쓰는 사진 정리', level: 'warn' }); }
         renderCloudManager();
       });
       usageBox.appendChild(cleanBtn);
@@ -15880,6 +15920,8 @@ document.addEventListener('click', function(e){
         const c = mk('div', 'border:1px solid var(--line); border-radius:8px; padding:10px; margin:8px 0; background:var(--panel);');
         const kind = p.organization_id ? '팀' : '개인';
         const counts = '시설물 ' + (facCnt[p.id] || 0) + ' · 지점 ' + (ptCnt[p.id] || 0) + ' · 사진 ' + (phCnt[p.id] || 0) + ' · 도면 ' + drawingCountText(drCnt[p.id] || 0, drCapped[p.id]);
+        const sv = isTrash ? srvCount(p.id) : null;   // 삭제 보관함: 서버에 실제로 남은 사진 파일 수
+        const svText = sv === null ? '' : (sv === 0 ? '서버 사진 파일 0장 (정리됨)' : '서버 사진 파일 ' + sv + '장 남음');
         let sub = '최근 수정 ' + (p.updated_at ? new Date(p.updated_at).toLocaleString('ko-KR') : '-');
         if(isTrash){
           const daysLeft = Math.max(0, 30 - Math.floor((Date.now() - new Date(p.deleted_at).getTime()) / 86400000));
@@ -15888,6 +15930,7 @@ document.addEventListener('click', function(e){
         c.innerHTML = '<div style="font-weight:700; word-break:break-all;">' + escapeHtml(p.name || '(이름 없음)') +
           ' <span style="font-size:12px; font-weight:400; color:var(--muted);">[' + kind + ']</span></div>' +
           '<div style="font-size:12px; margin-top:4px;">' + counts + '</div>' +
+          (svText ? '<div style="font-size:12px; margin-top:2px; font-weight:700; color:' + (sv === 0 ? 'var(--ok)' : 'var(--text)') + ';">' + svText + '</div>' : '') +
           '<div style="font-size:12px; color:var(--muted); margin-top:2px;">' + sub + '</div>';
         if(canManageCloudProject(p)){
           const row = mk('div', 'margin-top:8px; display:flex; gap:8px;');
@@ -15943,21 +15986,18 @@ document.addEventListener('click', function(e){
                 dmg.forEach(r => put(r.project_id, r.ph));
                 fmk.forEach(r => { if(Array.isArray(r.mk)) r.mk.forEach(m => put(r.project_id, m && m.photos)); });
                 const mine = [...mineRefs].filter(ref => !othersRefs.has(ref));
-                const mineOwn = mine.filter(ref => uid && ref.indexOf(uid + '/') === 0);
-                const shared = mineRefs.size - mine.length;
-                const others = mine.length - mineOwn.length;
+                const sharedN = mineRefs.size - mine.length;
+                const names0 = await listOwnPhotoNames(uid);                       // 지금 서버에 실제로 있는 내 파일
+                const mineOwn = mine.filter(ref => uid && ref.indexOf(uid + '/') === 0 && names0.has(ref));
                 if(mineOwn.length === 0){
-                  alert('정리할 사진이 없습니다.\n(이 프로젝트 전용 사진 0장' + (shared ? ' · 다른 프로젝트와 같이 쓰는 ' + shared + '장은 남겨 둠' : '') + (others ? ' · 내 폴더가 아닌 ' + others + '장은 건너뜀' : '') + ')');
+                  await psAlert('지울 사진이 없어요\n(이 프로젝트 전용 사진 파일이 서버에 없습니다)', { title: '사진 바로 정리' });
                   return;
                 }
-                const msg = ('"' + p.name + '" 프로젝트에서만 쓰던 사진 ' + mineOwn.length + '장을 서버에서 바로 지웁니다.@@' +
-                  (shared ? '(다른 프로젝트와 같이 쓰는 ' + shared + '장은 남겨 둡니다)@@' : '') +
-                  (others ? '(내 폴더가 아닌 ' + others + '장은 건너뜁니다)@@' : '') +
-                  '@@· 지우면 되돌릴 수 없습니다.@· 이 프로젝트를 나중에 복원해도 이 사진은 돌아오지 않습니다.@· 휴대폰에 이 프로젝트가 남아 있으면 다시 올라갈 수 있으니, 기기에서도 먼저 지워 주세요.@@@@계속할까요?').replace(/@@/g, '\n').replace(/@/g, '\n');
-                if(!await psConfirm(msg)) return;
-                const typed = prompt('확인을 위해 프로젝트 이름을 똑같이 입력해 주세요:\n' + p.name);
-                if(typed === null) return;
-                if(typed.trim() !== String(p.name).trim()){ alert('이름이 달라서 취소했습니다.'); return; }
+                const ok = await psConfirm('"' + p.name + '"\n전용 사진 ' + mineOwn.length + '장을 서버에서 지웁니다.' +
+                  (sharedN ? '\n(다른 프로젝트와 같이 쓰는 ' + sharedN + '장은 남깁니다)' : '') +
+                  '\n삭제하면 되돌릴 수 없고, 복원해도 사진은 돌아오지 않습니다.' +
+                  '\n(휴대폰에도 이 프로젝트가 있으면 먼저 지워 주세요)', { level: 'danger', title: '사진 바로 정리', okText: '사진 삭제', typeText: p.name });
+                if(!ok) return;
                 photoBtn.textContent = '지우는 중…';
                 let deleted = 0, failed = 0;
                 for(let i = 0; i < mineOwn.length; i += 100){
@@ -15967,11 +16007,17 @@ document.addEventListener('click', function(e){
                     if(error) failed += batch.length; else deleted += (data ? data.length : batch.length);
                   }catch(e){ failed += batch.length; }
                 }
-                try{ logActivity('삭제 보관함 사진 바로 정리', '"' + p.name + '" ' + deleted + '장 삭제' + (failed ? ' / 실패 ' + failed + '장' : '')); }catch(e){}
-                try{ diagLog('cloud', '삭제 보관함 사진 바로 정리', { deleted, failed, shared, projectId: p.id }); }catch(e){}
-                alert(deleted + '장을 지웠습니다.' + (failed ? '\n(' + failed + '장은 실패했습니다. 잠시 뒤 다시 눌러 주세요)' : ''));
+                // 지웠다는 응답만 믿지 않고, 서버 파일 목록을 다시 읽어 실제로 사라졌는지 확인한다
+                let remaining = null;
+                try{ const left = await listOwnPhotoNames(uid); remaining = mineOwn.filter(x => left.has(x)).length; }catch(e){}
+                var __psCleanRes = { deleted, failed, remaining, total: mineOwn.length, shared: sharedN };
+                try{ logActivity('삭제 보관함 사진 바로 정리', '"' + p.name + '" ' + deleted + '장 삭제' + (failed ? ' / 실패 ' + failed + '장' : '') + (remaining != null ? ' / 서버 남음 ' + remaining + '장' : '')); }catch(e){}
+                try{ diagLog('cloud', '삭제 보관함 사진 바로 정리', { deleted, failed, remaining, shared: sharedN, projectId: p.id }); }catch(e){}
+                if(remaining === 0) await psAlert('✅ 사진 ' + __psCleanRes.total + '장을 지웠어요\n(서버에서 다시 확인했어요 · 남은 파일 0장)', { title: '사진 바로 정리' });
+                else if(remaining == null) await psAlert('✅ ' + deleted + '장을 지웠어요' + (failed ? '\n⚠ ' + failed + '장은 실패했어요' : '') + '\n(서버 확인은 하지 못했어요)', { title: '사진 바로 정리' });
+                else await psAlert('⚠ ' + remaining + '장이 서버에 남아 있어요\n(' + deleted + '장 삭제 · 실패 ' + failed + '장) 다시 눌러 주세요', { title: '사진 바로 정리', level: 'warn' });
               }catch(e){
-                alert('정리 중 오류가 발생했습니다: ' + ((e && e.message) || e));
+                await psAlert('정리하지 못했어요\n(' + ((e && e.message) || e) + ')', { title: '사진 바로 정리', level: 'warn' });
               }finally{
                 renderCloudManager();
               }
