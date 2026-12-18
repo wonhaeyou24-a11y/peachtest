@@ -18,7 +18,7 @@
 <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&family=Inter:wght@400;500;600;700&family=Noto+Sans+KR:wght@400;500;700;900&display=swap" rel="stylesheet">
 <!-- 외부 라이브러리: 정확한 버전으로 고정하고 무결성(SRI) 검사를 건다. CDN 파일이 바뀌거나 변조되면 로드가 거부된다.
      버전을 올릴 때는 service-worker.js 의 VENDOR_ASSETS 주소와 아래 integrity 값을 함께 바꿀 것(sha384 base64). -->
-<!-- ===== 창 전환 (v262) =====
+<!-- ===== 창 전환 (v263) =====
  · 열림: 다른 창이 보이는 중에 열리면 "밀려 들어오기"(바탕은 투명, 아래 창이 그대로 비침), 아니면 아래서 떠오르기(CSS 기본).
  · 닫힘: 앱이 창을 display:none 으로 숨기면, 같은 순간(화면 그리기 전에) 다시 보이게 되돌리고 0.2초 사라지는 효과를 준 뒤 숨긴다. 창을 닫는 앱 코드는 그대로.
    - 같은 순간 다른 창이 열리면(더보기 → 하위 창) 아래 창은 새 창이 덮을 때까지 그대로 두었다가 조용히 닫는다.
@@ -26,7 +26,7 @@
  이 관찰자는 앱 스크립트보다 먼저 만들어져 앱의 다른 관찰자들이 "되돌린 뒤의 상태"를 보게 한다. -->
 <script>
 (function(){
-  const CLOSE_MS = 200;
+  const CLOSE_MS = 200, SWAP_MS = 220;
   const isOn = el => { const d = el.style.display; return d === 'flex' || d === 'block'; };
   const all = () => Array.from(document.querySelectorAll('.modal-backdrop'));
   const getMore = () => document.getElementById('moreModal');
@@ -34,16 +34,21 @@
   const docked = el => el.id === 'siteModal' && document.body && document.body.classList.contains('pc-explorer-docked');   // PC 에서 옆에 붙어 있는 탐색기는 "창"으로 보지 않는다
   const active = el => isOn(el) && !el._psClosing && !el._psPreShown && !docked(el);
   const othersOn = (el, extra) => (extra || []).some(o => o !== el) || all().some(o => o !== el && active(o));
+  function settleSwap(o){ if(o.classList.contains('ps-swap')){ o.classList.add('ps-settled'); o.classList.remove('ps-swap'); } }
   function reallyHide(el){
     if(!el._psClosing) return;
     el._psClosing = false; el._psSwapped = false;
-    el.classList.remove('ps-out', 'ps-swap');
+    el.classList.remove('ps-out', 'ps-swap', 'ps-leave', 'ps-settled');
     el._psReal = true; el.style.display = 'none';
+    all().forEach(o => settleSwap(o));   // 앞 창이 사라지는 순간 새 창이 어두운 바탕을 넘겨받는다
   }
   function startClose(el, restoreTo, ups){
     const more = getMore();
-    if(ups.some(u => u !== el) || othersOn(el)){   // 같은 순간 다른 창이 열렸다(더보기 → 하위 창): 효과 없이 바로 닫는다
+    if(ups.some(u => u !== el) || othersOn(el)){   // 같은 순간 다른 창이 열렸다(더보기 → 하위 창): 겹쳐서 바꾼다
       if(el === more) moreCovered = true;
+      el.style.display = restoreTo; el._psClosing = true; el._psRestored = true;
+      el.classList.add('ps-leave');
+      el._psT = setTimeout(()=> reallyHide(el), SWAP_MS);
       return;
     }
     el.style.display = restoreTo;              // 되돌려 둔다(화면에는 한 번도 안 사라진다)
@@ -52,14 +57,14 @@
       moreCovered = false; more._psPreShown = true; more.style.display = 'flex';
       setTimeout(()=>{ more._psPreShown = false; }, CLOSE_MS + 80);
     }
-    el.classList.remove('ps-swap'); el.classList.add('ps-out');
+    el.classList.remove('ps-swap', 'ps-settled'); el.classList.add('ps-out');
     el._psT = setTimeout(()=> reallyHide(el), CLOSE_MS);
   }
   function opened(el, justHidden){
     if(el._psPreShown || el._psClosing) return;
     if(el === getMore()) moreCovered = false;
-    if(othersOn(el, justHidden)){ el._psSwapped = true; el.classList.add('ps-swap'); }
-    else { el._psSwapped = false; el.classList.remove('ps-swap'); }
+    if(othersOn(el, justHidden)){ el._psSwapped = true; el.classList.add('ps-swap'); clearTimeout(el._psST); el._psST = setTimeout(()=> settleSwap(el), SWAP_MS + 20); }
+    else { el._psSwapped = false; el.classList.remove('ps-swap', 'ps-settled'); }
   }
   new MutationObserver(recs => {
     const ups = [], downs = [];
@@ -2753,9 +2758,16 @@ html{ touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
   /* 닫힘: 아래로 내려가며 사라진다. 창에서 창으로 바로 넘어갈 때(ps-swap)는 바탕을 다시 깔지 않고 창 안쪽만 부드럽게 바꾼다 */
   .modal-backdrop.ps-out{ pointer-events:none; animation: psFadeOut .18s ease-in forwards; }
   .modal-backdrop.ps-out > .modal{ animation: psPopOut .18s ease-in forwards; }
-  .modal-backdrop.ps-swap{ animation:none; }
-  .modal-backdrop.ps-swap > .modal{ animation: psModalFade .14s ease-out; }
-  @media (prefers-reduced-motion: reduce){ .modal-backdrop, .modal-backdrop > .modal, .modal-backdrop.ps-out, .modal-backdrop.ps-out > .modal, .modal-backdrop.ps-swap, .modal-backdrop.ps-swap > .modal{ animation:none !important; } }
+  /* 창 → 창: 앞 창은 서서히 사라지고(ps-leave) 새 창이 같은 자리에서 서서히 나타난다(ps-swap) — 크기가 달라도 덜컹거리지 않게 겹쳐서 바꾼다.
+     바꾸는 동안 어두운 바탕은 앞 창 것을 그대로 쓰고, 끝나는 순간 새 창 바탕으로 넘겨받는다 */
+  @keyframes psSwapIn{ from{ opacity:0; transform:scale(.97); } to{ opacity:1; transform:none; } }
+  @keyframes psSwapOut{ from{ opacity:1; transform:none; } to{ opacity:0; transform:scale(.98); } }
+  .modal-backdrop.ps-swap{ background:transparent; animation:none; }
+  .modal-backdrop.ps-swap > .modal{ animation: psSwapIn .2s ease-out; }
+  .modal-backdrop.ps-settled, .modal-backdrop.ps-settled > .modal{ animation:none; }   /* 바뀜이 끝난 뒤 처음 효과가 다시 시작되지 않게 */
+  .modal-backdrop.ps-leave{ pointer-events:none; animation:none; }
+  .modal-backdrop.ps-leave > .modal{ animation: psSwapOut .2s ease-in forwards; }
+  @media (prefers-reduced-motion: reduce){ .modal-backdrop, .modal-backdrop > .modal, .modal-backdrop.ps-out, .modal-backdrop.ps-out > .modal, .modal-backdrop.ps-swap > .modal, .modal-backdrop.ps-leave > .modal{ animation:none !important; } }
   /* v257: 창 안쪽 스크롤 칸이 위아래 + 좌우로 같이 움직이던 문제 — 가로 스크롤을 막고 바깥 화면으로 번지지 않게 한다 */
   .modal-backdrop > .modal > div[style*="overflow-y:auto"], #dmVersionsModal #dvBody{ overflow-x:hidden !important; overscroll-behavior:contain; min-width:0; }
   #dmVersionsModal #dvBody table{ width:100%; max-width:100%; }
@@ -3907,7 +3919,7 @@ document.addEventListener('click', function(e){
   // 빌드 식별자 — service-worker.js 의 CACHE_NAME 과 함께 올린다. 진단로그의
   // "앱 시작" 항목에 찍혀서, 두 기기가 서로 다른 버전을 쓰고 있는지(=한쪽 PWA가
   // 옛 캐시를 물고 있는지) 바로 확인할 수 있다.
-  const PS_BUILD = 'v262';
+  const PS_BUILD = 'v263';
   try{ window.__PS_BUILD = PS_BUILD; }catch(e){}
   try{
     document.addEventListener('DOMContentLoaded', ()=>{
@@ -17122,6 +17134,8 @@ document.addEventListener('click', function(e){
   // 하나하나 안 고치고 옵저버로 공통 처리). 사용자가 X/배경으로 더보기를 "직접"
   // 닫은 경우엔 복귀하지 않는다.
   let moreReturnArmed = false;
+  // v263: 더보기를 닫고 시작한 기능이 "안내만 띄우고 끝나는" 경우(대상 없음·준비 안 됨 등)에는 메인으로 나가지 않고 더보기로 돌려 놓는다
+  function reopenMoreMenu(){ if(!isBackdropOpen(moreModal)){ moreReturnArmed = false; moreModal.style.display = 'flex'; } }
   function isBackdropOpen(el){ return el && (el.style.display === 'flex' || el.style.display === 'block'); }
   const moreDisplayObs = new MutationObserver(()=>{
     if(isBackdropOpen(moreModal)) return;
@@ -17336,7 +17350,7 @@ document.addEventListener('click', function(e){
 
   btnSaveWork.addEventListener('click', async ()=>{
     moreModal.style.display = 'none';
-    if(!baseImageSrc){ alert('백업할 현재 시설물 작업이 없습니다.'); return; }
+    if(!baseImageSrc){ alert('백업할 현재 시설물 작업이 없습니다.'); reopenMoreMenu(); return; }
     await psProgress.start('백업 파일 만드는 중…', (currentSiteName() || '시설물') + ' · 사진 원본을 모으는 중');
     try{
     commitLiveToCurrentSite();
@@ -17568,10 +17582,10 @@ document.addEventListener('click', function(e){
   function openCompletionGate(){
     moreModal.style.display = 'none';
     const site = currentSiteObj();
-    if(!site){ alert('먼저 시설물을 선택하거나 만들어주세요.'); return; }
+    if(!site){ alert('먼저 시설물을 선택하거나 만들어주세요.'); reopenMoreMenu(); return; }
     if(!site.markers || site.markers.length === 0){
       alert('조사점이 하나도 없습니다. 최소 1개 지점을 조사한 뒤 완료 처리해주세요.');
-      return;
+      reopenMoreMenu(); return;
     }
     completionTarget = { type: 'facility', site };
 
@@ -18341,11 +18355,11 @@ document.addEventListener('click', function(e){
   btnProjectDamageExcel.addEventListener('click', async ()=>{
     moreModal.style.display = 'none';
     const project = projects.find(p => p.id === currentProjectId);
-    if(!project){ alert('프로젝트를 먼저 선택해주세요.'); return; }
+    if(!project){ alert('프로젝트를 먼저 선택해주세요.'); reopenMoreMenu(); return; }
     commitLiveToCurrentSite();
     const psites = sites.filter(s => s.projectId === project.id);
-    if(psites.length === 0){ alert('이 프로젝트에 시설물이 없습니다.'); return; }
-    if(!(await ensureXlsxLoaded())){ alert('Excel 라이브러리를 불러오지 못했습니다. 인터넷 연결을 확인해주세요.'); return; }
+    if(psites.length === 0){ alert('이 프로젝트에 시설물이 없습니다.'); reopenMoreMenu(); return; }
+    if(!(await ensureXlsxLoaded())){ alert('Excel 라이브러리를 불러오지 못했습니다. 인터넷 연결을 확인해주세요.'); reopenMoreMenu(); return; }
 
     await psProgress.start('프로젝트 손상현황 Excel 만드는 중…', project.name + ' · 시설물 ' + psites.length + '개 집계');
     try{
@@ -18790,7 +18804,7 @@ document.addEventListener('click', function(e){
   }
   document.getElementById('btnPriorImport').addEventListener('click', ()=>{
     moreModal.style.display = 'none';
-    if(!currentProjectId || !projects.find(p => p.id === currentProjectId)){ alert('프로젝트를 먼저 만들거나 선택해 주세요.'); return; }
+    if(!currentProjectId || !projects.find(p => p.id === currentProjectId)){ alert('프로젝트를 먼저 만들거나 선택해 주세요.'); reopenMoreMenu(); return; }
     openPriorImportPicker('add');
   });
   document.getElementById('npPriorImport').addEventListener('click', ()=>{
@@ -19803,10 +19817,10 @@ document.addEventListener('click', function(e){
   // ---------- 주소 자동 변환 (Nominatim, 온라인일 때 수동 실행) ----------
   btnGeocode.addEventListener('click', async ()=>{
     moreModal.style.display = 'none';
-    if(!navigator.onLine){ alert('오프라인 상태입니다. 인터넷 연결 후 다시 시도해주세요.'); return; }
+    if(!navigator.onLine){ alert('오프라인 상태입니다. 인터넷 연결 후 다시 시도해주세요.'); reopenMoreMenu(); return; }
     const targets = markers.filter(m => m.lat != null && !m.address);
-    if(targets.length === 0){ alert('주소 변환이 필요한 지점이 없습니다.'); return; }
-    if(!await psConfirm(targets.length + '개 지점의 주소를 변환합니다. 지점 수에 따라 시간이 걸릴 수 있습니다. 계속할까요?')) return;
+    if(targets.length === 0){ alert('주소 변환이 필요한 지점이 없습니다.'); reopenMoreMenu(); return; }
+    if(!await psConfirm(targets.length + '개 지점의 주소를 변환합니다. 지점 수에 따라 시간이 걸릴 수 있습니다. 계속할까요?')) { reopenMoreMenu(); return; }
     let done = 0;
     for(const m of targets){
       try{
@@ -19832,7 +19846,7 @@ document.addEventListener('click', function(e){
 
   btnBulkImport.addEventListener('click', ()=>{
     moreModal.style.display = 'none';
-    if(!currentSiteId){ alert('먼저 시설물을 선택하거나 새로 추가하세요.'); return; }
+    if(!currentSiteId){ alert('먼저 시설물을 선택하거나 새로 추가하세요.'); reopenMoreMenu(); return; }
     bulkImportInput.click();
   });
 
@@ -25425,14 +25439,14 @@ document.addEventListener('click', function(e){
   document.getElementById('btnZipProject').addEventListener('click', async ()=>{
     moreModal.style.display = 'none';
     const project = projects.find(pj => pj.id === currentProjectId);
-    if(!project){ alert('프로젝트를 먼저 선택해주세요.'); return; }
-    if(typeof JSZip === 'undefined'){ alert('ZIP 기능을 아직 이 기기에 준비하지 못했습니다.\n인터넷이 연결된 곳에서 앱을 한 번 열어주세요.'); return; }
+    if(!project){ alert('프로젝트를 먼저 선택해주세요.'); reopenMoreMenu(); return; }
+    if(typeof JSZip === 'undefined'){ alert('ZIP 기능을 아직 이 기기에 준비하지 못했습니다.\n인터넷이 연결된 곳에서 앱을 한 번 열어주세요.'); reopenMoreMenu(); return; }
     commitLiveToCurrentSite();
     const psites = sites.filter(st => st.projectId === project.id).slice().sort((a, b)=> (a.name || '').localeCompare(b.name || '', 'ko'));
-    if(psites.length === 0){ alert('이 프로젝트에 시설물이 없습니다.'); return; }
+    if(psites.length === 0){ alert('이 프로젝트에 시설물이 없습니다.'); reopenMoreMenu(); return; }
     const photoCountOf = (st)=> (st.markers || []).reduce((a, m) => a + (m.photos || []).length, 0);
     const totalPhotos = psites.reduce((a, st) => a + photoCountOf(st), 0);
-    if(totalPhotos === 0 && !await psConfirm('이 프로젝트에는 사진이 한 장도 없습니다. 조사내용 목록만 압축할까요?')) return;
+    if(totalPhotos === 0 && !await psConfirm('이 프로젝트에는 사진이 한 장도 없습니다. 조사내용 목록만 압축할까요?')) { reopenMoreMenu(); return; }
 
     // 파트 나누기: 시설물 단위로 묶되 한 파트의 사진이 너무 많아지지 않게(약 250MB 기준, 사진 장당 1.5MB로 추정)
     const PART_LIMIT_PHOTOS = 160;
@@ -25443,7 +25457,7 @@ document.addEventListener('click', function(e){
       cur.push(st); curPhotos += n;
     });
     if(cur.length) parts.push(cur);
-    if(parts.length > 1 && !await psConfirm('사진이 ' + totalPhotos + '장이라 한 파일로 만들면 너무 커서, 시설물 단위로 ' + parts.length + '개의 ZIP 파일로 나눠서 받습니다.\n각 파일이 만들어질 때마다 [저장/공유]를 눌러 저장하고 [다음]을 누르면 이어집니다.\n진행할까요?')) return;
+    if(parts.length > 1 && !await psConfirm('사진이 ' + totalPhotos + '장이라 한 파일로 만들면 너무 커서, 시설물 단위로 ' + parts.length + '개의 ZIP 파일로 나눠서 받습니다.\n각 파일이 만들어질 때마다 [저장/공유]를 눌러 저장하고 [다음]을 누르면 이어집니다.\n진행할까요?')) { reopenMoreMenu(); return; }
 
     const ts = new Date();
     const stamp = ts.getFullYear() + pad2(ts.getMonth()+1) + pad2(ts.getDate());
@@ -25540,7 +25554,7 @@ document.addEventListener('click', function(e){
 
   btnZip.addEventListener('click', async ()=>{
     moreModal.style.display = 'none';
-    if(!baseImageSrc && markers.length === 0){ alert('내보낼 기록이 없습니다.'); return; }
+    if(!baseImageSrc && markers.length === 0){ alert('내보낼 기록이 없습니다.'); reopenMoreMenu(); return; }
     btnZip.disabled = true;
     const originalLabel = btnZip.textContent;
     btnZip.textContent = '압축 중…';
@@ -25628,7 +25642,7 @@ document.addEventListener('click', function(e){
 
   btnWord.addEventListener('click', async ()=>{
     moreModal.style.display = 'none';
-    if(!baseImageSrc && markers.length === 0){ alert('내보낼 기록이 없습니다.'); return; }
+    if(!baseImageSrc && markers.length === 0){ alert('내보낼 기록이 없습니다.'); reopenMoreMenu(); return; }
     if(typeof docx === 'undefined'){
       try{
         await loadScriptOnce('https://cdn.jsdelivr.net/npm/docx@8.0.4/build/index.js', 'sha384-xzNG4wBBQCiwlqbmHwZ/l2XY786AIBVu9741HHbxJIT479x3TRihocOSZmHVIKNx');
@@ -25636,7 +25650,7 @@ document.addEventListener('click', function(e){
     }
     if(typeof docx === 'undefined'){
       alert('문서 생성 라이브러리를 불러오지 못했습니다. 인터넷 연결을 확인한 뒤 다시 시도해주세요.');
-      return;
+      reopenMoreMenu(); return;
     }
     btnWord.disabled = true;
     const originalLabel = btnWord.textContent;
@@ -26310,9 +26324,9 @@ document.addEventListener('click', function(e){
   btnAppearanceReport.addEventListener('click', async ()=>{
     moreModal.style.display = 'none';
     const site = currentSiteObj();
-    if(!site){ alert('시설물을 먼저 선택해주세요.'); return; }
-    if((markers || []).length === 0 && !baseImageSrc){ alert('내보낼 조사 기록이 없습니다.'); return; }
-    if(!(await ensureDocxLoaded())){ alert('문서 생성 라이브러리를 불러오지 못했습니다. 인터넷 연결을 확인한 뒤 다시 시도해주세요.'); return; }
+    if(!site){ alert('시설물을 먼저 선택해주세요.'); reopenMoreMenu(); return; }
+    if((markers || []).length === 0 && !baseImageSrc){ alert('내보낼 조사 기록이 없습니다.'); reopenMoreMenu(); return; }
+    if(!(await ensureDocxLoaded())){ alert('문서 생성 라이브러리를 불러오지 못했습니다. 인터넷 연결을 확인한 뒤 다시 시도해주세요.'); reopenMoreMenu(); return; }
 
     btnAppearanceReport.disabled = true;
     const origLabel = btnAppearanceReport.textContent;
@@ -26357,11 +26371,11 @@ document.addEventListener('click', function(e){
   btnAppearanceReportProject.addEventListener('click', async ()=>{
     moreModal.style.display = 'none';
     const project = projects.find(p => p.id === currentProjectId);
-    if(!project){ alert('프로젝트를 먼저 선택해주세요.'); return; }
+    if(!project){ alert('프로젝트를 먼저 선택해주세요.'); reopenMoreMenu(); return; }
     commitLiveToCurrentSite();
     const psites = sites.filter(s => s.projectId === project.id).slice().sort((a,b)=> (a.name||'').localeCompare(b.name||'', 'ko'));
-    if(psites.length === 0){ alert('이 프로젝트에 시설물이 없습니다.'); return; }
-    if(!(await ensureDocxLoaded())){ alert('문서 생성 라이브러리를 불러오지 못했습니다. 인터넷 연결을 확인한 뒤 다시 시도해주세요.'); return; }
+    if(psites.length === 0){ alert('이 프로젝트에 시설물이 없습니다.'); reopenMoreMenu(); return; }
+    if(!(await ensureDocxLoaded())){ alert('문서 생성 라이브러리를 불러오지 못했습니다. 인터넷 연결을 확인한 뒤 다시 시도해주세요.'); reopenMoreMenu(); return; }
 
     btnAppearanceReportProject.disabled = true;
     const origLabel = btnAppearanceReportProject.textContent;
