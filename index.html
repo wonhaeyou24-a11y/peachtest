@@ -18,7 +18,7 @@
 <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&family=Inter:wght@400;500;600;700&family=Noto+Sans+KR:wght@400;500;700;900&display=swap" rel="stylesheet">
 <!-- 외부 라이브러리: 정확한 버전으로 고정하고 무결성(SRI) 검사를 건다. CDN 파일이 바뀌거나 변조되면 로드가 거부된다.
      버전을 올릴 때는 service-worker.js 의 VENDOR_ASSETS 주소와 아래 integrity 값을 함께 바꿀 것(sha384 base64). -->
-<!-- ===== 창 전환 (v263) =====
+<!-- ===== 창 전환 (v264) =====
  · 열림: 다른 창이 보이는 중에 열리면 "밀려 들어오기"(바탕은 투명, 아래 창이 그대로 비침), 아니면 아래서 떠오르기(CSS 기본).
  · 닫힘: 앱이 창을 display:none 으로 숨기면, 같은 순간(화면 그리기 전에) 다시 보이게 되돌리고 0.2초 사라지는 효과를 준 뒤 숨긴다. 창을 닫는 앱 코드는 그대로.
    - 같은 순간 다른 창이 열리면(더보기 → 하위 창) 아래 창은 새 창이 덮을 때까지 그대로 두었다가 조용히 닫는다.
@@ -31,6 +31,25 @@
   const all = () => Array.from(document.querySelectorAll('.modal-backdrop'));
   const getMore = () => document.getElementById('moreModal');
   let moreCovered = false;
+  let moreRect = null;   // 더보기 창 상자의 위치·폭 — 더보기에서 연 창을 같은 위쪽 선·같은 폭에 맞추는 기준
+  function clearAlign(el){
+    if(!el._psAligned) return; el._psAligned = false;
+    el.style.removeProperty('align-items'); el.style.removeProperty('padding-top');
+    const m = el.querySelector(':scope > .modal');
+    if(m){ ['width', 'max-width', 'max-height'].forEach(k => m.style.removeProperty(k)); }
+  }
+  function alignToMore(el){
+    if(!moreRect || !moreRect.width) return;
+    const m = el.querySelector(':scope > .modal'); if(!m) return;
+    const natural = m.getBoundingClientRect().width;
+    el._psAligned = true;
+    el.style.setProperty('align-items', 'flex-start');
+    el.style.setProperty('padding-top', Math.max(0, Math.round(moreRect.top)) + 'px');
+    if(natural <= moreRect.width + 2){   // 더보기보다 좁거나 같은 창만 같은 폭으로(큰 창은 폭을 건드리지 않는다)
+      m.style.setProperty('width', Math.round(moreRect.width) + 'px'); m.style.setProperty('max-width', '100%');
+    }
+    m.style.setProperty('max-height', 'calc(100dvh - ' + (Math.round(moreRect.top) + 12) + 'px)', 'important');
+  }
   const docked = el => el.id === 'siteModal' && document.body && document.body.classList.contains('pc-explorer-docked');   // PC 에서 옆에 붙어 있는 탐색기는 "창"으로 보지 않는다
   const active = el => isOn(el) && !el._psClosing && !el._psPreShown && !docked(el);
   const othersOn = (el, extra) => (extra || []).some(o => o !== el) || all().some(o => o !== el && active(o));
@@ -38,7 +57,7 @@
   function reallyHide(el){
     if(!el._psClosing) return;
     el._psClosing = false; el._psSwapped = false;
-    el.classList.remove('ps-out', 'ps-swap', 'ps-leave', 'ps-settled');
+    el.classList.remove('ps-out', 'ps-swap', 'ps-leave', 'ps-settled'); clearAlign(el);
     el._psReal = true; el.style.display = 'none';
     all().forEach(o => settleSwap(o));   // 앞 창이 사라지는 순간 새 창이 어두운 바탕을 넘겨받는다
   }
@@ -47,6 +66,7 @@
     if(ups.some(u => u !== el) || othersOn(el)){   // 같은 순간 다른 창이 열렸다(더보기 → 하위 창): 겹쳐서 바꾼다
       if(el === more) moreCovered = true;
       el.style.display = restoreTo; el._psClosing = true; el._psRestored = true;
+      if(el === more){ const mm = el.querySelector(':scope > .modal'); if(mm){ const r = mm.getBoundingClientRect(); moreRect = { top: r.top, width: r.width }; } }   // 닫히는 더보기 상자의 자리를 기록
       el.classList.add('ps-leave');
       el._psT = setTimeout(()=> reallyHide(el), SWAP_MS);
       return;
@@ -63,7 +83,8 @@
   function opened(el, justHidden){
     if(el._psPreShown || el._psClosing) return;
     if(el === getMore()) moreCovered = false;
-    if(othersOn(el, justHidden)){ el._psSwapped = true; el.classList.add('ps-swap'); clearTimeout(el._psST); el._psST = setTimeout(()=> settleSwap(el), SWAP_MS + 20); }
+    clearAlign(el);
+    if(othersOn(el, justHidden)){ el._psSwapped = true; if(justHidden && justHidden.indexOf(getMore()) >= 0 && el !== getMore()) alignToMore(el); el.classList.add('ps-swap'); clearTimeout(el._psST); el._psST = setTimeout(()=> settleSwap(el), SWAP_MS + 20); }
     else { el._psSwapped = false; el.classList.remove('ps-swap', 'ps-settled'); }
   }
   new MutationObserver(recs => {
@@ -85,8 +106,8 @@
     // 되돌림으로 생긴 변화는 무시
     const realUps = ups.filter(el => { if(el._psRestored){ el._psRestored = false; return false; } return true; });
     const downsNow = downs.filter(d => !d.el._psClosing && !isOn(d.el) && !(realUps.indexOf(d.el) >= 0));
+    downsNow.forEach(d => startClose(d.el, d.to, realUps));   // 먼저 처리해 더보기 상자 자리를 기록한다
     realUps.forEach(u => opened(u, downsNow.map(d => d.el)));
-    downsNow.forEach(d => startClose(d.el, d.to, realUps));
   }).observe(document.documentElement, { subtree:true, childList:true, attributes:true, attributeFilter:['style'], attributeOldValue:true });
 })();
 </script>
@@ -3919,7 +3940,7 @@ document.addEventListener('click', function(e){
   // 빌드 식별자 — service-worker.js 의 CACHE_NAME 과 함께 올린다. 진단로그의
   // "앱 시작" 항목에 찍혀서, 두 기기가 서로 다른 버전을 쓰고 있는지(=한쪽 PWA가
   // 옛 캐시를 물고 있는지) 바로 확인할 수 있다.
-  const PS_BUILD = 'v263';
+  const PS_BUILD = 'v264';
   try{ window.__PS_BUILD = PS_BUILD; }catch(e){}
   try{
     document.addEventListener('DOMContentLoaded', ()=>{
