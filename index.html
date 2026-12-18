@@ -2843,7 +2843,6 @@ body{ background:#fff; background-image:none; }
         <button class="ghost icon-btn" id="btnToggleLogTable" title="표로 보기 (사진 포함 · 보고서 참고자료용)" style="padding:2px 7px; font-size:12px; display:none;">▦ 표로</button>
         <button class="ghost icon-btn" id="btnCopyAllLog" title="목록 전체를 표 형식(탭 구분)으로 복사 — 엑셀·워드에 바로 붙여넣기" style="padding:2px 7px; font-size:12px; display:none;">📋 전체 복사</button>
         <button class="ghost icon-btn" id="btnPriorSurvey" title="전차 손상 체크리스트 — 전차 사진을 보면서 조사" style="padding:2px 7px; font-size:12px; display:none;">📋 전차손상</button>
-        <button class="ghost icon-btn" id="btnPriorPending" title="미조사 — 전차 손상을 보고 미리 찍은 지점 중 아직 조사하지 않은 것만 목록에 보기" style="padding:2px 7px; font-size:12px; display:none;">📍 미조사</button>
         <button class="ghost icon-btn" id="btnToggleWorklist" title="보고서 작업목록" style="padding:2px 7px; font-size:12px; display:none;">📑 작업목록</button>
         <button class="ghost icon-btn" id="btnToggleInspector" title="Inspector 접기/펼치기" style="padding:2px 7px; font-size:12px; display:none;">▶</button>
       </span>
@@ -2860,6 +2859,7 @@ body{ background:#fff; background-image:none; }
         </select>
         <select id="logDamageSel" aria-label="손상 필터" style="display:none;" tabindex="-1"><option value="">손상: 전체</option></select>
       </div>
+      <button class="ghost" id="btnPriorPending" type="button" title="전차 손상을 보고 미리 찍은 지점 중 아직 조사하지 않은 것만 목록에 보기" style="display:none; width:100%; margin-top:6px; font-size:12px; padding:5px 8px;">📍 미조사만 보기</button>
       <div class="chip-row" id="urgencyFilter" style="display:none;">
         <button class="chip active" data-urg="">전체</button>
         <button class="chip urgency-낮음" data-urg="낮음">낮음</button>
@@ -3812,7 +3812,7 @@ document.addEventListener('click', function(e){
   // 빌드 식별자 — service-worker.js 의 CACHE_NAME 과 함께 올린다. 진단로그의
   // "앱 시작" 항목에 찍혀서, 두 기기가 서로 다른 버전을 쓰고 있는지(=한쪽 PWA가
   // 옛 캐시를 물고 있는지) 바로 확인할 수 있다.
-  const PS_BUILD = 'v248';
+  const PS_BUILD = 'v249';
   try{ window.__PS_BUILD = PS_BUILD; }catch(e){}
   try{
     document.addEventListener('DOMContentLoaded', ()=>{
@@ -19478,23 +19478,28 @@ document.addEventListener('click', function(e){
     if(!eds.length){ btn.style.display = 'none'; return; }
     const links = priorLinkMap();
     const todo = eds.filter(d => !links.has(d.id) && (!d.status || d.status === '미확인')).length;
-    btn.textContent = '📋 전차 ' + (todo ? todo : '✓');
-    btn.title = '전차 손상 체크리스트 — ' + (todo ? todo + '건 남음' : '모두 확인') + ' (전차 사진을 보면서 조사)';
-    btn.style.display = '';
+    // v249: 2초마다 불려도 값이 그대로면 화면(글자·표시)을 건드리지 않는다 — 기록목록 머리줄이 깜박이던 원인 제거
+    const t1 = '📋 전차 ' + (todo ? todo : '✓');
+    if(btn.textContent !== t1) btn.textContent = t1;
+    const ttl = '전차 손상 체크리스트 — ' + (todo ? todo + '건 남음' : '모두 확인') + ' (전차 사진을 보면서 조사)';
+    if(btn.title !== ttl) btn.title = ttl;
+    if(btn.style.display !== '') btn.style.display = '';
     priorAutoPremark();
     // 미리 찍은 지점 중 아직 조사 안 한 건수 — 눌러서 그것만 목록에 본다 (없으면 숨기고 필터도 끈다)
     const pb = document.getElementById('btnPriorPending');
     if(pb){
       const pend = (markers || []).filter(priorPendingEd).length;
       if(!pend && logFilterPrior){ logFilterPrior = false; try{ renderLog(); }catch(e){} }
-      pb.style.display = pend ? '' : 'none';
-      pb.textContent = '📍 ' + pend + (logFilterPrior ? ' ✓' : '');
-      pb.classList.toggle('active', logFilterPrior);
+      const pd = pend ? '' : 'none';
+      if(pb.style.display !== pd) pb.style.display = pd;
+      const pt = '📍 미조사 ' + pend + '건' + (logFilterPrior ? ' 보는 중 ✓ (누르면 해제)' : '만 보기');
+      if(pb.textContent !== pt) pb.textContent = pt;
+      if(pb.classList.contains('active') !== !!logFilterPrior) pb.classList.toggle('active', !!logFilterPrior);
     }
   }
   (function(){
     const pb = document.getElementById('btnPriorPending');
-    if(pb) pb.addEventListener('click', ()=>{ logFilterPrior = !logFilterPrior; try{ renderLog(); priorRefreshButtons(); }catch(e){} });
+    if(pb) pb.addEventListener('click', ()=>{ logFilterPrior = !logFilterPrior; try{ renderLog(); priorRefreshButtons(); }catch(e){} try{ if(logFilterPrior && typeof showToast === 'function') showToast('미조사 지점만 보는 중 — 🔍에서 해제'); }catch(e){} });
   })();
   setInterval(()=>{ try{ priorRefreshButtons(); }catch(e){} }, 2000);
 
