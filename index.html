@@ -2043,7 +2043,7 @@
   .psd-err{ color:#b91c1c; font-size:12px; font-weight:700; min-height:16px; margin-top:4px; }
   .psd-actions .psd-hold{ position:relative; overflow:hidden; user-select:none; -webkit-user-select:none; -webkit-touch-callout:none; touch-action:none; }
   .psd-hold-fill{ position:absolute; left:0; top:0; bottom:0; width:0; background:rgba(0,0,0,.32); pointer-events:none; }
-  .psd-hold-lbl{ position:relative; pointer-events:none; }
+  .psd-hold-lbl{ position:relative; pointer-events:none; white-space:nowrap; }
   .psd-actions{ display:flex; gap:8px; padding:10px 16px 14px; border-top:1px solid var(--line); }
   .psd-actions button{ flex:1; min-height:46px; border-radius:10px; font-size:15px; font-weight:800; border:1px solid var(--line); background:var(--panel-2); color:var(--text); cursor:pointer; font-family:inherit; }
   .psd-actions .psd-primary{ background:#3b82f6; border-color:#3b82f6; color:#fff; }
@@ -3812,7 +3812,7 @@ document.addEventListener('click', function(e){
   // 빌드 식별자 — service-worker.js 의 CACHE_NAME 과 함께 올린다. 진단로그의
   // "앱 시작" 항목에 찍혀서, 두 기기가 서로 다른 버전을 쓰고 있는지(=한쪽 PWA가
   // 옛 캐시를 물고 있는지) 바로 확인할 수 있다.
-  const PS_BUILD = 'v246';
+  const PS_BUILD = 'v247';
   try{ window.__PS_BUILD = PS_BUILD; }catch(e){}
   try{
     document.addEventListener('DOMContentLoaded', ()=>{
@@ -3931,7 +3931,7 @@ document.addEventListener('click', function(e){
     if(job.hold){
       // v246: 길게 눌러 확인 — 1.5초 동안 누르고 있어야 진행(게이지가 차오름). 손을 떼면 취소. 키보드는 Enter/Space 를 길게.
       const HOLD_MS = 1500;
-      const label = (job.okText || '확인') + ' (길게 누르기)';
+      const label = (job.okText || '확인') + ' (길게누름)';
       okBtn.classList.add('psd-hold');
       okBtn.innerHTML = '<span class="psd-hold-fill"></span><span class="psd-hold-lbl"></span>';
       okBtn.querySelector('.psd-hold-lbl').textContent = label;
@@ -16025,7 +16025,7 @@ document.addEventListener('click', function(e){
                   (sharedN ? '\n(다른 프로젝트와 같이 쓰는 사진 ' + sharedN + '장은 남깁니다)' : '') +
                   (foreignN ? '\n(다른 계정이 올린 사진 ' + foreignN + '장은 남깁니다)' : '') +
                   '\n삭제하면 되돌릴 수 없습니다.' +
-                  '\n(휴대폰에도 이 프로젝트가 있으면 먼저 지워 주세요)', { level: 'danger', title: T, okText: '완전 삭제', hold: true });
+                  '\n(휴대폰에도 이 프로젝트가 있으면 먼저 지워 주세요)', { level: 'danger', title: T, okText: '완전삭제', hold: true });
                 if(!ok) return;
                 purgeBtn.textContent = '지우는 중…';
                 // 1) 사진 파일
