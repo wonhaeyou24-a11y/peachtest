@@ -3939,7 +3939,7 @@ document.addEventListener('click', function(e){
   // 빌드 식별자 — service-worker.js 의 CACHE_NAME 과 함께 올린다. 진단로그의
   // "앱 시작" 항목에 찍혀서, 두 기기가 서로 다른 버전을 쓰고 있는지(=한쪽 PWA가
   // 옛 캐시를 물고 있는지) 바로 확인할 수 있다.
-  const PS_BUILD = 'v272';
+  const PS_BUILD = 'v273';
   try{ window.__PS_BUILD = PS_BUILD; }catch(e){}
   try{
     document.addEventListener('DOMContentLoaded', ()=>{
@@ -24653,8 +24653,20 @@ document.addEventListener('click', function(e){
         // 같은 사진에서 방금 등록한 손상과 같은 구간일 때가 많으므로, 새 손상의
         // 구간 칩을 마지막 손상과 같은 값으로 미리 골라둔다(그대로 두거나 눌러서
         // 바꾸면 됨 — 강제가 아니라 반복 입력을 줄이기 위한 기본값일 뿐).
-        const lastSection = (p.damages.length ? p.damages[p.damages.length - 1].section : '') || '';
-        p.damages.push({ id:genId(), damageOrigin:'NEW', existingDamageId:null, component:'', damageType:'', damageDetail:'', measurement:'', cause:'', failureFactor:'', evaluation:'', repairMethod:'', reinforcementMethod:'', investigatorComment:'', standardReference:'', section: lastSection });
+        // v273: 부위도 직전 조사 값으로 미리 채운다 — 조사는 이어서 하므로 같은 부위가 계속되는 경우가 많다(바꾸려면 다른 부위 칩을 누르면 된다)
+        const _prevPart = (function(){
+          const withPart = (arr) => (arr || []).filter(x => x && x.component);
+          let hit = withPart(p.damages); if(hit.length) return hit[hit.length - 1];
+          const ps = m.photos || [];
+          for(let pi = ps.indexOf(p) - 1; pi >= 0; pi--){ hit = withPart(ps[pi].damages); if(hit.length) return hit[hit.length - 1]; }
+          for(let mi = markers.indexOf(m) - 1; mi >= 0; mi--){
+            const mps = markers[mi].photos || [];
+            for(let pi = mps.length - 1; pi >= 0; pi--){ hit = withPart(mps[pi].damages); if(hit.length) return hit[hit.length - 1]; }
+          }
+          return null;
+        })();
+        const lastSection = (p.damages.length ? p.damages[p.damages.length - 1].section : '') || (_prevPart && _prevPart.section) || '';
+        p.damages.push({ id:genId(), damageOrigin:'NEW', existingDamageId:null, component:(_prevPart && _prevPart.component) || '', damageType:'', damageDetail:'', measurement:'', cause:'', failureFactor:'', evaluation:'', repairMethod:'', reinforcementMethod:'', investigatorComment:'', standardReference:'', section: lastSection });
         try{
           // 전차 손상을 보고 미리 찍은 지점이면, 아직 연결 안 된 그 전차 손상을 자동 연결한다
           if(!priorPendingLink && m.priorId && !priorLinkMap().has(m.priorId) && existingDamages.some(x => x.id === m.priorId && !x.isDeleted)) priorPendingLink = { edId: m.priorId };
