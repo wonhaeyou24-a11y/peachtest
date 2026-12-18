@@ -3812,7 +3812,7 @@ document.addEventListener('click', function(e){
   // 빌드 식별자 — service-worker.js 의 CACHE_NAME 과 함께 올린다. 진단로그의
   // "앱 시작" 항목에 찍혀서, 두 기기가 서로 다른 버전을 쓰고 있는지(=한쪽 PWA가
   // 옛 캐시를 물고 있는지) 바로 확인할 수 있다.
-  const PS_BUILD = 'v249';
+  const PS_BUILD = 'v250';
   try{ window.__PS_BUILD = PS_BUILD; }catch(e){}
   try{
     document.addEventListener('DOMContentLoaded', ()=>{
@@ -9622,7 +9622,7 @@ document.addEventListener('click', function(e){
         chipRow.style.cssText = 'flex:1; display:flex; gap:6px; overflow-x:auto; scrollbar-width:none; padding:2px 0;';
         nav.appendChild(prevB); nav.appendChild(chipRow); nav.appendChild(nextB);
         const slider = document.createElement('div');
-        slider.style.cssText = 'display:flex; gap:10px; overflow-x:auto; scroll-snap-type:x mandatory; scrollbar-width:none; align-items:flex-start; -webkit-overflow-scrolling:touch; transition:height .15s;';
+        slider.style.cssText = 'display:flex; gap:10px; overflow-x:auto; scroll-snap-type:x mandatory; scrollbar-width:none; align-items:flex-start; -webkit-overflow-scrolling:touch; overflow-y:hidden; overscroll-behavior-x:contain;';
         const dotRow = document.createElement('div');
         dotRow.style.cssText = 'display:flex; justify-content:center; gap:6px; margin:2px 0 6px;';
         orgSection.appendChild(nav); orgSection.appendChild(slider); orgSection.appendChild(dotRow);
@@ -9639,7 +9639,7 @@ document.addEventListener('click', function(e){
             c.style.borderColor = on ? 'var(--accent)' : 'var(--line)';
           });
           dots.forEach((d, k)=>{ d.style.width = k === i ? '16px' : '6px'; d.style.background = k === i ? 'var(--accent)' : 'var(--line)'; });
-          try{ chips[i].scrollIntoView({ inline:'center', block:'nearest' }); }catch(e){}
+          try{ const c = chips[i]; chipRow.scrollTo({ left: c.offsetLeft - (chipRow.clientWidth - c.offsetWidth) / 2, behavior: 'auto' }); }catch(e){}   // 칩 줄만 움직인다(scrollIntoView 는 바깥 화면까지 같이 밀었다)
           prevB.style.opacity = i === 0 ? '.4' : '1'; nextB.style.opacity = i === myOrganizations.length - 1 ? '.4' : '1';
           if(save){ try{ localStorage.setItem('ps_org_slide', myOrganizations[i].id); }catch(e){} }
           fitHeight();
@@ -9665,6 +9665,7 @@ document.addEventListener('click', function(e){
         nextB.addEventListener('click', ()=> go(cur + 1, true));
         let raf = 0;
         slider.addEventListener('scroll', ()=>{
+          if(slider.scrollTop) slider.scrollTop = 0;   // 입력칸 포커스 등으로 카드 칸이 위아래로 밀려도 바로 제자리로
           if(raf) return;
           raf = requestAnimationFrame(()=>{ raf = 0; if(Date.now() < lockUntil) return; syncFromScroll(); });
         });
@@ -9691,9 +9692,9 @@ document.addEventListener('click', function(e){
           (orgTarget !== orgSection ? ' flex:0 0 100%; box-sizing:border-box; min-width:0; scroll-snap-align:start; margin-bottom:0;' : '');
         
         const headRow = document.createElement('div');
-        headRow.style.cssText = 'display:flex; justify-content:space-between; align-items:center;';
+        headRow.style.cssText = 'display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px;';
         const orgHead = document.createElement('div');
-        orgHead.style.cssText = 'font-weight:700; font-size:13px;';
+        orgHead.style.cssText = 'font-weight:700; font-size:13px; min-width:0; flex:1 1 auto; word-break:break-word;';
         orgHead.innerHTML = escapeHtml(org.name) + ' <span style="font-weight:normal; font-size:12px; padding:2px 6px; border-radius:4px; background:var(--panel); border:1px solid var(--line); color:var(--text);">' + escapeHtml(myRole === 'Owner' ? 'Admin' : myRole) + '</span>' + (isSelectedOrg ? ' <span style="color:var(--accent); font-size:12px;">[활성]</span>' : '');
         headRow.appendChild(orgHead);
 
@@ -19480,7 +19481,7 @@ document.addEventListener('click', function(e){
     const todo = eds.filter(d => !links.has(d.id) && (!d.status || d.status === '미확인')).length;
     // v249: 2초마다 불려도 값이 그대로면 화면(글자·표시)을 건드리지 않는다 — 기록목록 머리줄이 깜박이던 원인 제거
     const t1 = '📋 전차 ' + (todo ? todo : '✓');
-    if(btn.textContent !== t1) btn.textContent = t1;
+    if(btn.dataset.psLast !== t1){ btn.dataset.psLast = t1; btn.textContent = t1; }   // 화면 글자(이모지→아이콘으로 바뀜)가 아니라 "마지막으로 쓴 값"과 비교한다
     const ttl = '전차 손상 체크리스트 — ' + (todo ? todo + '건 남음' : '모두 확인') + ' (전차 사진을 보면서 조사)';
     if(btn.title !== ttl) btn.title = ttl;
     if(btn.style.display !== '') btn.style.display = '';
@@ -19493,7 +19494,7 @@ document.addEventListener('click', function(e){
       const pd = pend ? '' : 'none';
       if(pb.style.display !== pd) pb.style.display = pd;
       const pt = '📍 미조사 ' + pend + '건' + (logFilterPrior ? ' 보는 중 ✓ (누르면 해제)' : '만 보기');
-      if(pb.textContent !== pt) pb.textContent = pt;
+      if(pb.dataset.psLast !== pt){ pb.dataset.psLast = pt; pb.textContent = pt; }
       if(pb.classList.contains('active') !== !!logFilterPrior) pb.classList.toggle('active', !!logFilterPrior);
     }
   }
