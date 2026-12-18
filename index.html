@@ -3807,7 +3807,7 @@ document.addEventListener('click', function(e){
   // 빌드 식별자 — service-worker.js 의 CACHE_NAME 과 함께 올린다. 진단로그의
   // "앱 시작" 항목에 찍혀서, 두 기기가 서로 다른 버전을 쓰고 있는지(=한쪽 PWA가
   // 옛 캐시를 물고 있는지) 바로 확인할 수 있다.
-  const PS_BUILD = 'v240';
+  const PS_BUILD = 'v241';
   try{ window.__PS_BUILD = PS_BUILD; }catch(e){}
   try{
     document.addEventListener('DOMContentLoaded', ()=>{
@@ -5705,6 +5705,7 @@ document.addEventListener('click', function(e){
   let gpsHiddenAt = 0;
   let _gpsRefreshing = null;  // 진행 중인 1회 위치 요청
   let _gpsRefreshFailAt = 0;  // 마지막 새로받기 실패 시각(연달아 기다리지 않게)
+  let gpsResume = null;       // v241: 복귀 후 재등록한 감시의 첫 위치 대기 { at, timer } (로그 전용)
 
   function gpsAgeMs(){ return lastGps && lastGps.timestamp ? Math.max(0, Date.now() - lastGps.timestamp) : Infinity; }
   function gpsAgeText(ms){ const s = Math.round(ms/1000); return s < 60 ? s + '초 전' : Math.round(s/60) + '분 전'; }
@@ -5736,6 +5737,10 @@ document.addEventListener('click', function(e){
       timestamp: pos.timestamp
     };
     gpsErr = null;
+    if(gpsResume){   // v241: 복귀 뒤 첫 위치가 들어온 시점을 로그에 남긴다(기록만, 동작은 그대로)
+      try{ diagLog('gps', '복귀 후 첫 위치 수신', { afterSec: Math.round((Date.now() - gpsResume.at)/1000), fixAgeSec: pos.timestamp ? Math.round((Date.now() - pos.timestamp)/1000) : null, accuracy: Math.round(pos.coords.accuracy) }); }catch(e){}
+      clearTimeout(gpsResume.timer); gpsResume = null;
+    }
     updateGpsStatusText();
     if(currentMode === 'map'){ updateLiveLocationOnMap(); }
     recordTrackPoint(lastGps);
@@ -5808,6 +5813,10 @@ document.addEventListener('click', function(e){
     if(away > 10000 && gpsWatchId != null){
       try{ diagLog('gps', '복귀 — GPS 감시 재등록', { awaySec: Math.round(away/1000), lastFixAgeSec: lastGps ? Math.round(gpsAgeMs()/1000) : null }); }catch(e){}
       startGpsWatch();
+      if(gpsResume) clearTimeout(gpsResume.timer);
+      gpsResume = { at: Date.now(), timer: setTimeout(()=>{
+        if(gpsResume){ try{ diagLog('gps', '복귀 후 20초간 새 위치 없음', { lastFixAgeSec: lastGps ? Math.round(gpsAgeMs()/1000) : null, err: gpsErr ? gpsErr.code : null }); }catch(e){} }
+      }, 20000) };
     }
     updateGpsStatusText();
   });
@@ -16826,7 +16835,7 @@ document.addEventListener('click', function(e){
           try{
             const file = new File([blob], filename, { type });
             if(navigator.canShare && navigator.canShare({ files: [file] }) && navigator.share){
-              await navigator.share({ files: [file], title: filename });
+              await navigator.share({ files: [file] });
               shared = true;
             }
           }catch(err){
@@ -24347,7 +24356,7 @@ document.addEventListener('click', function(e){
       try{
         const file = new File([blob], filename, { type });
         if(navigator.canShare && navigator.share && navigator.canShare({ files: [file] })){
-          await navigator.share({ files: [file], title: filename });
+          await navigator.share({ files: [file] });
           shared = true;
         }
       }catch(err){
