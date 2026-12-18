@@ -3272,25 +3272,27 @@ body{ background:#fff; background-image:none; }
           <span class="more-item-title">👥 조직 · 팀원</span>
           <span class="more-item-desc">조직 전환 · 팀원 목록 · 초대 링크 · 초대 목록 · 조직 만들기</span>
         </button>
-        <button class="more-item" id="btnExistingDamages">
-          <span class="more-item-title">기존손상 관리</span>
-          <span class="more-item-desc">과거부터 있던 손상 원본 기록 — 이번 조사에서 덮어쓰지 않습니다</span>
+        <button class="more-item" id="btnTrash">
+          <span class="more-item-title">🗑️ 휴지통</span>
+          <span class="more-item-desc">삭제한 지점·시설물을 복원하거나 완전히 삭제</span>
         </button>
+        <div class="more-section-label">📥 가져오기</div>
         <button class="more-item role-gated" id="btnPriorImport">
           <span class="more-item-title">전차자료 가져오기 (사전조사 결과)</span>
           <span class="more-item-desc">전차자료정리 결과(.json)와 손상 사진(.zip)으로 시설물 제원·전차 이력·전차 손상·전차 사진을 이 프로젝트에 채웁니다</span>
-        </button>
-        <button class="more-item" id="btnPriorSurveyMenu">
-          <span class="more-item-title">전차손상 조사 (체크리스트)</span>
-          <span class="more-item-desc">전차 손상을 하나씩 전차 사진과 함께 보고, 바로 조사(촬영)를 시작합니다</span>
         </button>
         <button class="more-item" id="btnBulkImport">
           <span class="more-item-title">사진 일괄 가져오기 (GPS 자동 마킹)</span>
           <span class="more-item-desc">사진첩에서 여러 장을 골라 GPS 위치로 자동 지점 생성</span>
         </button>
-        <button class="more-item" id="btnTrash">
-          <span class="more-item-title">🗑️ 휴지통</span>
-          <span class="more-item-desc">삭제한 지점·시설물을 복원하거나 완전히 삭제</span>
+        <div class="more-section-label">🗂 자료 관리</div>
+        <button class="more-item" id="btnPriorSurveyMenu">
+          <span class="more-item-title">전차손상 조사 (체크리스트)</span>
+          <span class="more-item-desc">전차 손상을 하나씩 전차 사진과 함께 보고, 바로 조사(촬영)를 시작합니다</span>
+        </button>
+        <button class="more-item" id="btnExistingDamages">
+          <span class="more-item-title">기존손상 관리</span>
+          <span class="more-item-desc">과거부터 있던 손상 원본 기록 — 이번 조사에서 덮어쓰지 않습니다</span>
         </button>
 
         <button class="more-group-toggle" id="btnToggleManageGroup" style="display:none;">
@@ -3818,7 +3820,7 @@ document.addEventListener('click', function(e){
   // 빌드 식별자 — service-worker.js 의 CACHE_NAME 과 함께 올린다. 진단로그의
   // "앱 시작" 항목에 찍혀서, 두 기기가 서로 다른 버전을 쓰고 있는지(=한쪽 PWA가
   // 옛 캐시를 물고 있는지) 바로 확인할 수 있다.
-  const PS_BUILD = 'v255';
+  const PS_BUILD = 'v256';
   try{ window.__PS_BUILD = PS_BUILD; }catch(e){}
   try{
     document.addEventListener('DOMContentLoaded', ()=>{
@@ -6616,6 +6618,10 @@ document.addEventListener('click', function(e){
   // 이보다 더 필요하면 "＋ 직접입력"으로 추가할 수 있고, 추가한 값은 그 시설물의
   // sectionList 에 저장돼 다음부터 칩으로 같이 뜬다.
   const DEFAULT_SECTIONS = ['1구간','2구간','3구간','4구간','5구간','6구간'];
+  // v256: 전차 자료·데스크에서 '구간' 칸에 부위(배면부·전면부 등)가 적혀 오는 경우가 있어, 번호 구간(1구간)이 아니면 부위로 본다
+  const ED_REAL_SECTION_RE = /^\s*(?:제?\s*)?\d+\s*(?:구간|공구)?\s*$/;
+  function edSectionOf(d){ const v = String((d && d.section) || '').trim(); return (v && ED_REAL_SECTION_RE.test(v)) ? v : ''; }
+  function edPartOf(d){ const p = String((d && d.part) || '').trim(); if(p) return p; const v = String((d && d.section) || '').trim(); return (v && !ED_REAL_SECTION_RE.test(v)) ? v : ''; }
   const URGENCY_LEVELS = ['낮음','보통','높음'];
   // 참고: 아래 시설물 형식 분류는 공식 법령·지침(예: 국토교통부고시 제2025-470호 등)에서
   // 그대로 추출한 것이 아니라 일반적으로 통용되는 명칭입니다. 손상종류 목록도 마찬가지로
@@ -11757,7 +11763,7 @@ document.addEventListener('click', function(e){
       const links = linkedByEd[ed.id] || [];
       if(links.length === 0){
         rows.push({
-          '구분':'기존(미조사)', '구간': ed.section || '', '부위별': ed.part || '', '위치': ed.drawingPosition || '',
+          '구분':'기존(미조사)', '구간': edSectionOf(ed), '부위별': edPartOf(ed), '위치': ed.drawingPosition || '',
           '손상명': ed.damageName || '', '조사지점':'',
           '기존규모': ed.measurement || '', '현재규모':'',
           '증감치수':'', '증감률':'', '증감상세':'', '증감여부': ed.status || '미조사',
@@ -11776,7 +11782,7 @@ document.addEventListener('click', function(e){
             ? (detailedCmp.some(r => r.delta > 0) ? '증가' : detailedCmp.some(r => r.delta < 0) ? '감소' : (detailedCmp.every(r => r.delta === 0) ? '동일' : '미확인'))
             : (cmp.unavailable ? '미확인' : (cmp.delta > 0 ? '증가' : cmp.delta < 0 ? '감소' : '동일'));
           rows.push({
-            '구분':'기존', '구간': d.section || ed.section || m.section || '', '부위별': d.part || ed.part || d.component || '', '위치': d.drawingPosition || ed.drawingPosition || markerStationText(m, site),
+            '구분':'기존', '구간': d.section || edSectionOf(ed) || m.section || '', '부위별': d.part || edPartOf(ed) || d.component || '', '위치': d.drawingPosition || ed.drawingPosition || markerStationText(m, site),
             '손상명': ed.damageName || d.damageType || '', '조사지점': '지점 ' + m.num,
             '기존규모': ed.measurement || '', '현재규모': d.measurement || '',
             '증감치수': cmp.unavailable ? '' : (cmp.delta > 0 ? '+' : '') + cmp.delta.toFixed(2),
@@ -17934,7 +17940,7 @@ document.addEventListener('click', function(e){
       row.style.cursor = 'pointer';
       row.innerHTML =
         '<div style="font-weight:600;">' +
-        [d.section, d.drawingPosition, d.part, d.measurement, d.damageName || '(손상명 없음)'].filter(Boolean).map(escapeHtml).join(' - ') +
+        [edSectionOf(d), d.drawingPosition, edPartOf(d), d.measurement, d.damageName || '(손상명 없음)'].filter(Boolean).map(escapeHtml).join(' - ') +
         '<span style="font-weight:400; color:#888; font-size:12px;"> · ' + escapeHtml(d.status || '미확인') + '</span></div>' +
         '<div style="font-size:12px; color:#666;">' +
         [d.id, d.externalId ? '번호 ' + d.externalId : '', d.component, (d.photos && d.photos.some(p => p && p.prior)) ? '📷 ' + d.photos.filter(p => p && p.prior).length : ''].filter(Boolean).map(escapeHtml).join(' · ') +
@@ -17950,7 +17956,7 @@ document.addEventListener('click', function(e){
     edDamageName.value = damage ? (damage.damageName || '') : '';
     // 구간 선택지 채우기: 기본(1~6구간) + 이 시설물에서 쓴 구간 + 이 손상의 기존값
     (function(){
-      const cur = damage ? (damage.section || '') : '';
+      const cur = damage ? edSectionOf(damage) : '';
       const site = sites.find(s => s.id === currentSiteId);
       const opts = [];
       const push = (n)=>{ if(n && !opts.includes(n)) opts.push(n); };
@@ -17963,7 +17969,7 @@ document.addEventListener('click', function(e){
       edSection.value = cur;
     })();
     edPosition.value = damage ? (damage.drawingPosition || '') : '';
-    edPart.value = damage ? (damage.part || '') : '';
+    edPart.value = damage ? edPartOf(damage) : '';
     edComponent.value = damage ? (damage.component || '') : '';
     edMeasurement.value = damage ? (damage.measurement || '') : '';
     edCause.value = damage ? (damage.cause || '') : '';
@@ -18189,7 +18195,7 @@ document.addEventListener('click', function(e){
           const changeStatus = d.changeStatus || '미확인';
           detailRows.push({
             '프로젝트': project ? project.name : '', '시설물': site.name, 'ExistingDamage ID': ed.id,
-            '구간': ed.section || '',
+            '구간': edSectionOf(ed),
             '기존 조사년도': ed.surveyYear || '', '현재 조사년도': new Date().getFullYear(),
             '기존 위치': ed.drawingPosition || '', '현재 위치': '지점 ' + m.num,
             '손상명': ed.damageName || '', '기존 규모': ed.measurement || '', '현재 규모': d.measurement || '',
@@ -18352,9 +18358,9 @@ document.addEventListener('click', function(e){
           // 피치샷 자체 번호(EX-DMG-…)를 되돌려 쓴 파일이면 externalId로 따로 저장하지 않는다
           externalId: (rowId && !EX_DMG_OWN_ID_RE.test(rowId)) ? rowId : '',
           damageName: name,
-          section: String(row['구간'] || '').trim(),
+          section: ED_REAL_SECTION_RE.test(String(row['구간'] || '').trim()) ? String(row['구간'] || '').trim() : '',
           drawingPosition: String(row['위치'] || '').trim(),
-          part: String(row['부위별'] || '').trim(),
+          part: String(row['부위별'] || '').trim() || (ED_REAL_SECTION_RE.test(String(row['구간'] || '').trim()) ? '' : String(row['구간'] || '').trim()),
           component: String(row['구성요소'] || '').trim(),
           measurement: String(row['손상규모'] || '').trim(),
           cause: String(row['원인'] || '').trim(),
@@ -18595,9 +18601,9 @@ document.addEventListener('click', function(e){
       id: newExistingDamageId(site, num),
       externalId: pd.no ? String(pd.no) : '',
       damageName: pd.damageName,
-      section: pd.section || '',
+      section: PRIOR_REAL_SECTION_RE.test(pd.section || '') ? (pd.section || '') : '',   // 부위가 구간 칸에 적혀 오면 부위 칸으로
       drawingPosition: pd.drawingPosition,
-      part: '',
+      part: (pd.section && !PRIOR_REAL_SECTION_RE.test(pd.section)) ? pd.section : '',
       component: pd.component,
       measurement: pd.measurement,
       cause: '',
@@ -23878,7 +23884,8 @@ document.addEventListener('click', function(e){
               opt.value = ed.id;
               opt.textContent = [
                 (linkedElsewhere.has(ed.id) ? '✓ ' : '') + (ed.externalId || ed.id),
-                ed.section,
+                edSectionOf(ed),
+                edPartOf(ed),
                 edPosTxt(ed),
                 ed.damageName || '(손상명 없음)',
                 ed.measurement ? String(ed.measurement).slice(0, 22) : ''
@@ -23901,7 +23908,7 @@ document.addEventListener('click', function(e){
                 // 기존손상 내용을 이번 조사 손상기록에 그대로 복사한다 — 이후
                 // 조사자는 금회 조사로 실제 달라진 값만 고쳐 쓰면 된다(전체 재입력 불필요).
                 d.component = linked.component || d.component;
-                if(linked.section) d.section = linked.section;
+                if(edSectionOf(linked)) d.section = edSectionOf(linked);
                 if(linked.damageName) d.damageType = linked.damageName;
                 if(linked.measurement) d.measurement = linked.measurement;
                 if(linked.cause) d.cause = linked.cause;
@@ -25666,7 +25673,7 @@ document.addEventListener('click', function(e){
         const headerRow = new TableRow({ children: ['ID','구간','손상명','조사년도','구성요소','손상규모','상태'].map(h =>
           new TableCell({ width:dxa(1289), margins:{top:60,bottom:60,left:80,right:80}, children:[ new Paragraph({ children:[ new TextRun({text:h, bold:true, size:16}) ] }) ] })
         )});
-        const dataRows = visibleExistingForReport.map(ed => new TableRow({ children: [ed.id, ed.section||'', ed.damageName||'', ed.surveyYear||'', ed.component||'', ed.measurement||'', ed.status||'미확인'].map(v =>
+        const dataRows = visibleExistingForReport.map(ed => new TableRow({ children: [ed.id, edSectionOf(ed), ed.damageName||'', ed.surveyYear||'', ed.component||'', ed.measurement||'', ed.status||'미확인'].map(v =>
           new TableCell({ width:dxa(1289), margins:{top:60,bottom:60,left:80,right:80}, children:[ new Paragraph({ children:[ new TextRun({text:String(v), size:16}) ] }) ] })
         )}));
         children.push(new Table({ ...fixedTableOpts(Array(7).fill(1289)), rows:[headerRow, ...dataRows] }));

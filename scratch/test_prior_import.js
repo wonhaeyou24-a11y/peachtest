@@ -47,7 +47,8 @@ const src = [
   extractFn('function priorStr('), extractFn('function priorNormName('), extractFn('function priorStripInternal('), extractFn('function priorArr('),
   extractFn('function priorCircledNo('), extractFn('function priorDamagesFromCaptions('),
   extractFn('function priorParseOrganized('), extractFn('function priorFindSite('), extractFn('function priorPlanImport('), extractFn('function priorBuildDamage('),
-  extractFn('function newExistingDamageId(')
+  extractConstLine('const PRIOR_REAL_SECTION_RE'),
+  extractFn('function newExistingDamageId('),
 ].join('\n');
 const ctx = { currentSiteId: null, existingDamages: [], String, Array, Object, Set };
 vm.createContext(ctx);
