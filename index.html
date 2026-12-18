@@ -1234,6 +1234,8 @@
     line-height:1;
   }
 
+  #moreModal .modal{ max-width:600px; max-height:92vh; max-height:92dvh; }   /* v253: 더보기 창을 조금 더 크게 */
+  #moreModal .more-item{ padding:14px 16px; }
   .more-menu{
     display:flex;
     flex-direction:column;
@@ -3812,7 +3814,7 @@ document.addEventListener('click', function(e){
   // 빌드 식별자 — service-worker.js 의 CACHE_NAME 과 함께 올린다. 진단로그의
   // "앱 시작" 항목에 찍혀서, 두 기기가 서로 다른 버전을 쓰고 있는지(=한쪽 PWA가
   // 옛 캐시를 물고 있는지) 바로 확인할 수 있다.
-  const PS_BUILD = 'v252';
+  const PS_BUILD = 'v253';
   try{ window.__PS_BUILD = PS_BUILD; }catch(e){}
   try{
     document.addEventListener('DOMContentLoaded', ()=>{
@@ -9692,7 +9694,7 @@ document.addEventListener('click', function(e){
           (orgTarget !== orgSection ? ' flex:0 0 100%; box-sizing:border-box; min-width:0; scroll-snap-align:center; scroll-snap-stop:always; margin-bottom:0;' : '');
         
         const headRow = document.createElement('div');
-        headRow.style.cssText = 'display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px;';
+        headRow.style.cssText = 'display:flex; justify-content:space-between; align-items:center; flex-wrap:nowrap; gap:8px;';
         const orgHead = document.createElement('div');
         orgHead.style.cssText = 'font-weight:700; font-size:13px; min-width:0; flex:1 1 auto; word-break:break-word;';
         orgHead.innerHTML = escapeHtml(org.name) + ' <span style="font-weight:normal; font-size:12px; padding:2px 6px; border-radius:4px; background:var(--panel); border:1px solid var(--line); color:var(--text);">' + escapeHtml(myRole === 'Owner' ? 'Admin' : myRole) + '</span>' + (isSelectedOrg ? ' <span style="color:var(--amber-text); font-size:12px;">[활성]</span>' : '');
@@ -9701,6 +9703,7 @@ document.addEventListener('click', function(e){
         if(!isSelectedOrg){
           const selectBtn = document.createElement('button');
           selectBtn.className = 'log-btn';
+          selectBtn.style.cssText = 'flex:none; white-space:nowrap;';
           selectBtn.textContent = '이 조직 선택';
           selectBtn.addEventListener('click', ()=>{
             setActiveOrganization(org.id);
@@ -9713,7 +9716,7 @@ document.addEventListener('click', function(e){
         if(org.owner_user_id && supabaseSession && org.owner_user_id === supabaseSession.user.id){
           const delOrgBtn = document.createElement('button');
           delOrgBtn.className = 'card-btn danger';
-          delOrgBtn.style.cssText = 'padding:2px 6px; font-size:12px; margin-left:6px;';
+          delOrgBtn.style.cssText = 'padding:2px 8px; font-size:12px; margin-left:0; flex:none; white-space:nowrap;';
           delOrgBtn.textContent = '조직 삭제';
           delOrgBtn.addEventListener('click', async ()=>{
             if(delOrgBtn.disabled) return;
@@ -9783,8 +9786,9 @@ document.addEventListener('click', function(e){
           members.forEach(m => {
             if(m.status === 'revoked') return;
             const mRow = document.createElement('div');
-            mRow.style.cssText = 'display:flex; justify-content:space-between; align-items:center; padding:3px 0; border-bottom:1px dashed var(--line);';
-            const mInfo = document.createElement('span');
+            mRow.style.cssText = 'display:flex; justify-content:space-between; align-items:center; gap:12px; padding:6px 0; border-bottom:1px dashed var(--line);';
+            const mInfo = document.createElement('div');
+            mInfo.style.cssText = 'flex:1 1 auto; min-width:0; overflow-wrap:anywhere; line-height:1.45;';
             mInfo.innerHTML = escapeHtml(m.email || '익명') + ' · <strong>' + escapeHtml(m.role) + '</strong>' + (m.status === 'invited' ? ' <span style="color:#f39c12;">(초대중)</span>' : '');
             const act = actByUser.get(m.user_id);
             if(act){
@@ -9792,7 +9796,7 @@ document.addEventListener('click', function(e){
               const dev30 = act.devices_30d || 0;
               const warn = dev30 >= 3;
               const line = document.createElement('div');
-              line.style.cssText = 'font-size:12px; margin-top:1px; color:' + (warn ? '#e67e22' : 'var(--sub)') + ';';
+              line.style.cssText = 'font-size:11px; margin-top:2px; line-height:1.4; color:' + (warn ? '#e67e22' : 'var(--sub)') + ';';
               line.textContent = '마지막 로그인 ' + (act.last_sign_in_at ? fmt(act.last_sign_in_at) : '기록 없음') +
                 ' · 최근 30일 기기 ' + dev30 + '대' + (act.devices_total > dev30 ? ' (전체 ' + act.devices_total + '대)' : '') +
                 (warn ? ' ⚠ 기기가 많습니다 — 계정을 여러 명이 쓰는지 확인하세요' : '');
@@ -9803,7 +9807,7 @@ document.addEventListener('click', function(e){
             if(isManager && m.user_id !== supabaseSession.user.id){
               const delMemBtn = document.createElement('button');
               delMemBtn.className = 'card-btn danger';
-              delMemBtn.style.cssText = 'padding:2px 6px; font-size:12px;';
+              delMemBtn.style.cssText = 'padding:4px 10px; font-size:12px; flex:none; white-space:nowrap; margin-left:auto;';
               delMemBtn.textContent = '제외';
               delMemBtn.addEventListener('click', async ()=>{
                 if(!await psConfirm('"' + (m.email || '이 팀원') + '" 님을 조직에서 제외할까요?')) return;
