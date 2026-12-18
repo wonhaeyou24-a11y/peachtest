@@ -18,7 +18,7 @@
 <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&family=Inter:wght@400;500;600;700&family=Noto+Sans+KR:wght@400;500;700;900&display=swap" rel="stylesheet">
 <!-- 외부 라이브러리: 정확한 버전으로 고정하고 무결성(SRI) 검사를 건다. CDN 파일이 바뀌거나 변조되면 로드가 거부된다.
      버전을 올릴 때는 service-worker.js 의 VENDOR_ASSETS 주소와 아래 integrity 값을 함께 바꿀 것(sha384 base64). -->
-<!-- ===== 창 전환 (v266) =====
+<!-- ===== 창 전환 (v267) =====
  앱이 창을 display:none 으로 숨기면(앱 쪽 상태는 그대로 "닫힘"), 이 스크립트는 그 창에 ps-ghost(화면에만 잠깐 남겨 두는 표시)를 붙여
  0.1~0.2초 사라지는 효과를 보여 준 뒤 떼어 낸다. 앱의 style 값은 건드리지 않으므로 창을 다시 열면(none → flex) 바로 알아채 효과를 취소한다.
  · 같은 때 다른 창이 열리면(더보기 → 하위 창, 하위 창 → 더보기) 두 창을 겹쳐서 바꾼다(앞 창 ps-leave, 새 창 ps-swap).
@@ -48,16 +48,16 @@
     if(natural <= moreRect.width + 2){ m.style.setProperty('width', Math.round(moreRect.width) + 'px'); m.style.setProperty('max-width', '100%'); }
     m.style.setProperty('max-height', 'calc(100dvh - ' + (Math.round(moreRect.top) + 12) + 'px)', 'important');
   }
-  function settleSwap(o){ if(o.classList.contains('ps-swap')){ o.classList.add('ps-settled'); o.classList.remove('ps-swap'); } }
+  function settleSwap(o){ if(o.classList.contains('ps-swap')){ o.classList.add('ps-settled'); o.classList.remove('ps-swap', 'ps-top'); } }
   function endGhost(el){
     if(!el._psGhost) return;
     clearTimeout(el._psT); el._psGhost = false; el._psSwapped = false;
-    el.classList.remove('ps-ghost', 'ps-out', 'ps-leave', 'ps-swap', 'ps-settled'); clearAlign(el);
+    el.classList.remove('ps-ghost', 'ps-out', 'ps-leave', 'ps-swap', 'ps-settled', 'ps-top'); clearAlign(el);
     all().forEach(settleSwap);   // 앞 창이 사라지는 순간 새 창이 어두운 바탕을 넘겨받는다
   }
   function cancelGhost(el){      // 사라지는 도중에 앱이 같은 창을 다시 열었다
     clearTimeout(el._psT); el._psGhost = false;
-    el.classList.remove('ps-ghost', 'ps-out', 'ps-leave', 'ps-swap'); el.classList.add('ps-settled');
+    el.classList.remove('ps-ghost', 'ps-out', 'ps-leave', 'ps-swap', 'ps-top'); el.classList.add('ps-settled');
   }
   function toLeave(o){           // 사라지던 창을 "겹쳐 바꾸기"로 전환(바탕은 그대로, 창 안쪽만 사라짐)
     if(!o._psGhost) return;
@@ -70,6 +70,7 @@
     el._psGhost = true; el.classList.add('ps-ghost'); el.classList.remove('ps-swap', 'ps-settled');
     if(el === getMore()){ const mm = el.querySelector(':scope > .modal'); if(mm){ const r = mm.getBoundingClientRect(); moreRect = { top: r.top, width: r.width }; } }
     el.classList.add(swap ? 'ps-leave' : 'ps-out');
+    if(swap && el !== getMore()) el.classList.add('ps-top');   // 하위 창이 더보기로 돌아가며 사라질 때: 사라지는 창이 위, 더보기는 아래에 그대로
     clearTimeout(el._psT); el._psT = setTimeout(()=> endGhost(el), swap ? SWAP_MS : CLOSE_MS);
   }
   function opened(el, ups){
@@ -80,6 +81,7 @@
       el._psSwapped = true; el.classList.remove('ps-settled'); el.classList.add('ps-swap');
       clearTimeout(el._psST); el._psST = setTimeout(()=> settleSwap(el), SWAP_MS + 20);
       others.forEach(toLeave);
+      if(el !== getMore()) el.classList.add('ps-top');   // 더보기에서 하위 창이 열릴 때: 새 창이 위
       if(el !== getMore() && others.some(o => o._psGhost && o === getMore())) alignToMore(el);
     } else { el._psSwapped = false; el.classList.remove('ps-swap', 'ps-settled'); }
   }
@@ -2774,11 +2776,12 @@ html{ touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
   @keyframes psSwapIn{ from{ opacity:.6; } to{ opacity:1; } }   /* 새 창은 처음부터 거의 보이게(투명에서 시작하면 늦게 뜬 것처럼 느껴진다) */
   @keyframes psSwapOut{ from{ opacity:1; } to{ opacity:0; } }   /* 크기 변화 없이 투명도만 */
   .modal-backdrop.ps-swap{ background:transparent; animation:none; }
-  .modal-backdrop.ps-swap > .modal{ animation: psSwapIn .12s ease-out; }
+  .modal-backdrop.ps-swap > .modal{ animation:none; }   /* 새 창은 처음부터 불투명 — 반투명이면 크기가 다른 앞 창이 비쳐 번쩍인다 */
+  .modal-backdrop.ps-top{ z-index:2001; }   /* 겹친 두 창 중 위에 둘 창(들어오는 창, 더보기로 돌아올 때는 사라지는 창) */
   .modal-backdrop.ps-ghost{ display:flex !important; pointer-events:none; }   /* 앱은 이미 닫은 창 — 사라지는 효과 동안만 화면에 남겨 둔다 */
   .modal-backdrop.ps-settled, .modal-backdrop.ps-settled > .modal{ animation:none; }   /* 바뀜이 끝난 뒤 처음 효과가 다시 시작되지 않게 */
   .modal-backdrop.ps-leave{ pointer-events:none; animation:none; }
-  .modal-backdrop.ps-leave > .modal{ animation: psSwapOut .1s linear forwards; }
+  .modal-backdrop.ps-leave > .modal{ animation: psSwapOut .12s ease-out forwards; }
   @media (prefers-reduced-motion: reduce){ .modal-backdrop, .modal-backdrop > .modal, .modal-backdrop.ps-out, .modal-backdrop.ps-out > .modal, .modal-backdrop.ps-swap > .modal, .modal-backdrop.ps-leave > .modal{ animation:none !important; } }
   /* v257: 창 안쪽 스크롤 칸이 위아래 + 좌우로 같이 움직이던 문제 — 가로 스크롤을 막고 바깥 화면으로 번지지 않게 한다 */
   .modal-backdrop > .modal > div[style*="overflow-y:auto"], #dmVersionsModal #dvBody{ overflow-x:hidden !important; overscroll-behavior:contain; min-width:0; }
@@ -3931,7 +3934,7 @@ document.addEventListener('click', function(e){
   // 빌드 식별자 — service-worker.js 의 CACHE_NAME 과 함께 올린다. 진단로그의
   // "앱 시작" 항목에 찍혀서, 두 기기가 서로 다른 버전을 쓰고 있는지(=한쪽 PWA가
   // 옛 캐시를 물고 있는지) 바로 확인할 수 있다.
-  const PS_BUILD = 'v266';
+  const PS_BUILD = 'v267';
   try{ window.__PS_BUILD = PS_BUILD; }catch(e){}
   try{
     document.addEventListener('DOMContentLoaded', ()=>{
