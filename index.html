@@ -3938,7 +3938,7 @@ document.addEventListener('click', function(e){
   // 빌드 식별자 — service-worker.js 의 CACHE_NAME 과 함께 올린다. 진단로그의
   // "앱 시작" 항목에 찍혀서, 두 기기가 서로 다른 버전을 쓰고 있는지(=한쪽 PWA가
   // 옛 캐시를 물고 있는지) 바로 확인할 수 있다.
-  const PS_BUILD = 'v269';
+  const PS_BUILD = 'v270';
   try{ window.__PS_BUILD = PS_BUILD; }catch(e){}
   try{
     document.addEventListener('DOMContentLoaded', ()=>{
@@ -17152,15 +17152,17 @@ document.addEventListener('click', function(e){
   // 더보기의 각 버튼은 moreModal을 숨기고 자기 기능창을 연다(호출부가 ~25곳이라
   // 하나하나 안 고치고 옵저버로 공통 처리). 사용자가 X/배경으로 더보기를 "직접"
   // 닫은 경우엔 복귀하지 않는다.
-  let moreReturnArmed = false, moreArmTimer = 0;
+  let moreReturnArmed = false, moreArmTimer = 0, moreHiddenAt = 0, pickerFromMore = null;
   // v263: 더보기를 닫고 시작한 기능이 "안내만 띄우고 끝나는" 경우(대상 없음·준비 안 됨 등)에는 메인으로 나가지 않고 더보기로 돌려 놓는다
-  function reopenMoreMenu(){ if(!isBackdropOpen(moreModal)){ moreReturnArmed = false; moreModal.style.display = 'flex'; } }
+  function reopenMoreMenu(){ if(!isBackdropOpen(moreModal) && !Array.from(document.querySelectorAll('.modal-backdrop')).some(el => el !== moreModal && isBackdropOpen(el))){ moreReturnArmed = false; moreModal.style.display = 'flex'; } }
+  // v270: 파일을 고르는 기능(전차자료·사진 일괄 가져오기)이 끝나거나 취소되면 더보기로 돌아온다
+  function pickerDone(k){ if(pickerFromMore === k){ pickerFromMore = null; reopenMoreMenu(); } }
   function isBackdropOpen(el){ return el && (el.style.display === 'flex' || el.style.display === 'block'); }
   const moreDisplayObs = new MutationObserver(()=>{
     if(isBackdropOpen(moreModal)) return;
     if(moreModal.dataset.explicitClose === '1'){ moreModal.dataset.explicitClose = ''; return; }
     // 더보기가 (기능창을 열기 위해) 숨겨졌다 — 그 기능창이 닫히면 복귀하도록 표시
-    moreReturnArmed = true;
+    moreReturnArmed = true; moreHiddenAt = Date.now();
     // v269: 기능이 창을 하나도 열지 않고 끝나는 경우(내보내기·ZIP·보고서 등 → 메인에서 끝남)에는 표시를 거둔다.
     // 그렇지 않으면 한참 뒤 다른 창을 열었다 닫을 때 더보기가 뜬금없이 따라 열린다.
     clearTimeout(moreArmTimer);
@@ -17230,7 +17232,8 @@ document.addEventListener('click', function(e){
       const a = el && el.querySelector('#psProgActions'); if(a) a.style.display = 'none';
       const h = el && el.querySelector('#psProgHint'); if(h) h.style.display = '';
     }
-    function hide(){ if(el) el.style.display = 'none'; hideActions(); if(tick){ clearInterval(tick); tick = null; } state = 'idle'; }
+    let progressResume = false;
+    function hide(){ if(el) el.style.display = 'none'; hideActions(); if(tick){ clearInterval(tick); tick = null; } state = 'idle'; if(progressResume){ progressResume = false; setTimeout(reopenMoreMenu, 60); } }
     // Blob을 파일로 저장(다운로드). 블롭 주소는 바로 지우지 않고 한참 뒤에 지운다 —
     // 바로 지우면 아이폰 사파리에서 다운로드가 시작되기 전에 파일이 사라져 "내보내지지 않음"이 된다.
     function saveBlob(blob, filename){
@@ -17258,6 +17261,7 @@ document.addEventListener('click', function(e){
       // 시작하고, 화면이 실제로 그려질 때까지 기다린다(그 뒤에 무거운 작업을 시작해야 창이 보인다)
       async start(title, detail){
         build(); clearTimeout(hideTimer); hideActions();
+        progressResume = (Date.now() - moreHiddenAt) < 8000;   // 더보기에서 시작한 작업이면 끝난 뒤 더보기로 돌아온다
         state = 'running'; t0 = Date.now();
         titleEl.textContent = title; detailEl.textContent = detail || '';
         timeEl.textContent = '0초'; setIndeterminate(true);
@@ -18831,10 +18835,12 @@ document.addEventListener('click', function(e){
   document.getElementById('btnPriorImport').addEventListener('click', ()=>{
     moreModal.style.display = 'none';
     if(!currentProjectId || !projects.find(p => p.id === currentProjectId)){ alert('프로젝트를 먼저 만들거나 선택해 주세요.'); reopenMoreMenu(); return; }
+    pickerFromMore = 'prior';
     openPriorImportPicker('add');
   });
   document.getElementById('npPriorImport').addEventListener('click', ()=>{
     if(!npName.value.trim()){ alert('프로젝트명을 먼저 입력해주세요.'); npName.focus(); return; }
+    pickerFromMore = null;
     openPriorImportPicker('new');
   });
   // 파일 이름으로 짝 맞추기: "<이름>_사전자료정리.json" ↔ "<이름>_전차손상사진.zip"
@@ -18965,7 +18971,9 @@ document.addEventListener('click', function(e){
       alert('전차 사진을 연결하는 중 오류가 발생했습니다: ' + (e && e.message || e));
     }
   }
-  priorImportInput.addEventListener('change', async ()=>{
+  priorImportInput.addEventListener('cancel', ()=> pickerDone('prior'));
+  priorImportInput.addEventListener('change', async ()=>{ try{ await priorImportRun(); } finally { pickerDone('prior'); } });
+  async function priorImportRun(){
     const all = Array.from(priorImportInput.files || []);
     if(!all.length) return;
     const jsonFiles = all.filter(f => /\.json$/i.test(f.name) || f.type === 'application/json');
@@ -19047,7 +19055,7 @@ document.addEventListener('click', function(e){
       console.error('전차자료 가져오기 실패', e);
       alert('전차자료를 가져오는 중 오류가 발생했습니다: ' + (e && e.message || e) + '\n\n이미 입력된 자료는 그대로입니다. 저장 상태를 확인해 주세요.');
     }
-  });
+  }
   // 기존손상 관리 창 위쪽의 "전차 요약" — 읽기 전용
   function renderPriorSummary(){
     const box = document.getElementById('priorSummaryBox');
@@ -19864,6 +19872,7 @@ document.addEventListener('click', function(e){
     renderLog();
     saveState();
     alert(targets.length + '개 중 ' + done + '개 지점의 주소를 확인했습니다.');
+    reopenMoreMenu();
   });
 
   // ---------- 사진 일괄 가져오기 (EXIF GPS 자동 마킹 + 인근 위치 그룹화) ----------
@@ -19873,10 +19882,13 @@ document.addEventListener('click', function(e){
   btnBulkImport.addEventListener('click', ()=>{
     moreModal.style.display = 'none';
     if(!currentSiteId){ alert('먼저 시설물을 선택하거나 새로 추가하세요.'); reopenMoreMenu(); return; }
+    pickerFromMore = 'bulk';
     bulkImportInput.click();
   });
 
-  bulkImportInput.addEventListener('change', async (e)=>{
+  bulkImportInput.addEventListener('cancel', ()=> pickerDone('bulk'));
+  bulkImportInput.addEventListener('change', async (e)=>{ try{ await bulkImportRun(e); } finally { pickerDone('bulk'); } });
+  async function bulkImportRun(e){
     const rawFiles = Array.from(e.target.files || []);
     if(rawFiles.length === 0) return;
     bulkImportInput.value = '';
@@ -19943,7 +19955,7 @@ document.addEventListener('click', function(e){
     } else {
       alert('총 ' + files.length + '장 중 ' + (matched+created) + '장을 GPS로 자동 마킹했습니다 (신규 지점 ' + created + '개).');
     }
-  });
+  }
 
   function openNoGpsResolver(){
     noGpsSummary.textContent = 'GPS 정보가 없는 사진 ' + noGpsQueue.filter(x=>!x.resolved).length + '장의 위치를 지정해주세요.';
