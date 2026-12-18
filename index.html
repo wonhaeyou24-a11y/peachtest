@@ -2674,6 +2674,12 @@ html{ touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
 @supports (height: 100dvh){
   .modal{ max-height: 85dvh; }
   .modal-backdrop > .modal[style*="vh"]{ max-height: 92dvh !important; }
+  /* v258: 창이 열릴 때 바탕이 먼저 어두워지고 창이 살짝 떠오르며 나타난다(갑자기 툭 나타나 앞 화면과 겹쳐 보이던 느낌 완화) */
+  @keyframes psModalFade{ from{ opacity:0; } to{ opacity:1; } }
+  @keyframes psModalPop{ from{ opacity:0; transform:translateY(10px) scale(.985); } to{ opacity:1; transform:none; } }
+  .modal-backdrop{ animation: psModalFade .16s ease-out; }
+  .modal-backdrop > .modal{ animation: psModalPop .2s ease-out; }
+  @media (prefers-reduced-motion: reduce){ .modal-backdrop, .modal-backdrop > .modal{ animation:none; } }
   /* v257: 창 안쪽 스크롤 칸이 위아래 + 좌우로 같이 움직이던 문제 — 가로 스크롤을 막고 바깥 화면으로 번지지 않게 한다 */
   .modal-backdrop > .modal > div[style*="overflow-y:auto"], #dmVersionsModal #dvBody{ overflow-x:hidden !important; overscroll-behavior:contain; min-width:0; }
   #dmVersionsModal #dvBody table{ width:100%; max-width:100%; }
@@ -3825,7 +3831,7 @@ document.addEventListener('click', function(e){
   // 빌드 식별자 — service-worker.js 의 CACHE_NAME 과 함께 올린다. 진단로그의
   // "앱 시작" 항목에 찍혀서, 두 기기가 서로 다른 버전을 쓰고 있는지(=한쪽 PWA가
   // 옛 캐시를 물고 있는지) 바로 확인할 수 있다.
-  const PS_BUILD = 'v257';
+  const PS_BUILD = 'v258';
   try{ window.__PS_BUILD = PS_BUILD; }catch(e){}
   try{
     document.addEventListener('DOMContentLoaded', ()=>{
@@ -28109,28 +28115,27 @@ document.addEventListener('click', function(e){
     const latest = dmLatestRelease();
     const info = dmProjectReleaseInfo(proj);
     const wrap = document.createElement('div');
-    wrap.innerHTML = '<div style="font-size:12.5px; line-height:1.7; margin-bottom:8px;">• <b>최신 버전(v' + latest.num + ')</b>이 <b>새로 만드는 프로젝트의 기본</b>입니다 (동료들도 앱을 새로 받으면 같은 버전을 씁니다).<br>' +
-      '• 이 프로젝트만 다르게 쓰려면 <b>손상마스터에서 일부 수정</b>해 <b>[이 프로젝트에만 저장]</b>하세요.<br>' +
-      '• 이미 진행 중인 프로젝트를 새 버전으로 바꾸려면 아래에서 <b>이 프로젝트에 적용</b>을 누르세요.</div>' +
-      '<div style="font-size:12.5px; margin-bottom:8px;">' + (proj ? '이 프로젝트(' + escapeHtml(proj.name || '') + ')가 쓰는 버전: <b>' + escapeHtml(info.label) + '</b>' : '프로젝트를 먼저 열면 이 프로젝트에 적용할 수 있습니다.') + '</div>';
-    const tbl = document.createElement('table'); tbl.style.cssText = 'width:100%; border-collapse:collapse; font-size:13px;';
-    const th = t => '<th style="text-align:left; padding:6px 8px; border-bottom:1px solid var(--line);">' + t + '</th>';
-    tbl.innerHTML = '<thead><tr>' + th('버전') + th('변경날짜') + th('내용') + '<th style="border-bottom:1px solid var(--line);"></th></tr></thead>';
-    const tb = document.createElement('tbody');
+    wrap.innerHTML = '<div style="font-size:12.5px; line-height:1.6; margin-bottom:10px; padding:10px 12px; border-radius:8px; background:var(--panel-2);">' +
+      (proj ? '<div>이 프로젝트: <b>' + escapeHtml(proj.name || '') + '</b> · 사용 중 <b>' + escapeHtml(info.label) + '</b></div>' : '<div>프로젝트를 먼저 열면 적용할 수 있습니다.</div>') +
+      '<div style="color:var(--muted); margin-top:4px;">새 프로젝트는 최신 <b>v' + latest.num + '</b>로 시작합니다. 진행 중인 프로젝트는 아래에서 <b>적용</b>하세요.</div></div>';
+    const tbl = document.createElement('div');   // v258: 표 대신 카드(좁은 화면에서 한 칸씩 길게 늘어지지 않게)
+    tbl.style.cssText = 'display:flex; flex-direction:column; gap:8px;';
+    const tb = tbl;
     dmReleaseList().sort((a, b) => b.num - a.num).forEach(r => {
-      const tr = document.createElement('tr');
+      const tr = document.createElement('div');
+      tr.style.cssText = 'border:1px solid var(--line); border-radius:8px; padding:10px 12px; background:var(--panel);';
       const date = r.date || r.dateText || '';
       const isLatest = r.num === latest.num;
       const usedHere = info && info.num === r.num;
-      tr.innerHTML = '<td style="padding:6px 8px; border-bottom:1px solid var(--line); font-weight:700; white-space:nowrap;">v' + r.num + (isLatest ? ' <span style="font-size:12px; color:#15803d;">최신</span>' : '') + '</td>' +
-        '<td style="padding:6px 8px; border-bottom:1px solid var(--line); white-space:nowrap;">' + escapeHtml(date) + '</td>' +
-        '<td style="padding:6px 8px; border-bottom:1px solid var(--line); color:var(--muted); font-size:12px;">' + escapeHtml(r.note || '') + '</td>' +
-        '<td style="padding:6px 8px; border-bottom:1px solid var(--line); text-align:right; white-space:nowrap;"></td>';
-      const cell = tr.lastChild;
-      if(usedHere && !info.modified) cell.innerHTML = '<span style="color:#15803d; font-weight:700;">✔ 이 프로젝트가 사용 중</span>';
+      tr.innerHTML = '<div style="display:flex; align-items:center; gap:8px;">' +
+        '<div style="flex:1 1 auto; min-width:0;"><b style="font-size:14px;">v' + r.num + '</b>' + (isLatest ? ' <span style="font-size:12px; color:#15803d;">최신</span>' : '') +
+        '<span style="color:var(--muted); font-size:12px;"> · ' + escapeHtml(date) + '</span></div><div class="dv-act" style="flex:none;"></div></div>' +
+        (r.note ? '<div style="color:var(--muted); font-size:12px; line-height:1.5; margin-top:4px; overflow-wrap:anywhere;">' + escapeHtml(r.note) + '</div>' : '');
+      const cell = tr.querySelector('.dv-act');
+      if(usedHere && !info.modified) cell.innerHTML = '<span style="color:#15803d; font-weight:700; font-size:12px;">✔ 사용 중</span>';
       else if(proj){
-        const b = document.createElement('button'); b.className = usedHere ? 'ghost' : 'primary'; b.style.cssText = 'padding:4px 12px; font-size:12px;';
-        b.textContent = usedHere ? '수정 취소(원래대로)' : '이 프로젝트에 적용';
+        const b = document.createElement('button'); b.className = usedHere ? 'ghost' : 'primary'; b.style.cssText = 'padding:4px 12px; font-size:12px; white-space:nowrap;';
+        b.textContent = usedHere ? '원래대로' : '적용';
         b.addEventListener('click', async ()=>{
           if(!await psConfirm('v' + r.num + '을 이 프로젝트(' + (proj.name || '') + ')에 적용합니다.\n\n이 프로젝트에서 직접 수정한 손상마스터는 v' + r.num + ' 내용으로 바뀝니다. 이미 입력한 현장 기록은 그대로입니다.\n(적용 전 상태는 자동으로 한 번 보관됩니다)')) return;
           proj.damageMasterPrev = JSON.parse(JSON.stringify(proj.damageMaster || {}));
@@ -28157,7 +28162,7 @@ document.addEventListener('click', function(e){
       }
       tb.appendChild(tr);
     });
-    tbl.appendChild(tb); wrap.appendChild(tbl); body.appendChild(wrap);
+    wrap.appendChild(tbl); body.appendChild(wrap);
   }
   function dvRender(){
     const top = document.getElementById('dvBody'); if(!top) return;
