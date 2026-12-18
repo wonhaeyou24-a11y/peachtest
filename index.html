@@ -18,6 +18,83 @@
 <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&family=Inter:wght@400;500;600;700&family=Noto+Sans+KR:wght@400;500;700;900&display=swap" rel="stylesheet">
 <!-- 외부 라이브러리: 정확한 버전으로 고정하고 무결성(SRI) 검사를 건다. CDN 파일이 바뀌거나 변조되면 로드가 거부된다.
      버전을 올릴 때는 service-worker.js 의 VENDOR_ASSETS 주소와 아래 integrity 값을 함께 바꿀 것(sha384 base64). -->
+<!-- ===== 창 전환 (v261) =====
+ · 열림: 다른 창이 보이는 중에 열리면 "밀려 들어오기"(바탕은 투명, 아래 창이 그대로 비침), 아니면 아래서 떠오르기(CSS 기본).
+ · 닫힘: 앱이 창을 display:none 으로 숨기면, 같은 순간(화면 그리기 전에) 다시 보이게 되돌리고 0.2초 사라지는 효과를 준 뒤 숨긴다. 창을 닫는 앱 코드는 그대로.
+   - 같은 순간 다른 창이 열리면(더보기 → 하위 창) 아래 창은 새 창이 덮을 때까지 그대로 두었다가 조용히 닫는다.
+   - 하위 창을 닫으면 옆으로 빠지며, 아래에 더보기를 먼저 다시 깔아 둔다.
+ 이 관찰자는 앱 스크립트보다 먼저 만들어져 앱의 다른 관찰자들이 "되돌린 뒤의 상태"를 보게 한다. -->
+<script>
+(function(){
+  const OPEN_MS = 260, CLOSE_MS = 200;
+  const isOn = el => { const d = el.style.display; return d === 'flex' || d === 'block'; };
+  const all = () => Array.from(document.querySelectorAll('.modal-backdrop'));
+  const getMore = () => document.getElementById('moreModal');
+  let moreCovered = false;
+  const docked = el => el.id === 'siteModal' && document.body && document.body.classList.contains('pc-explorer-docked');   // PC 에서 옆에 붙어 있는 탐색기는 "창"으로 보지 않는다
+  const active = el => isOn(el) && !el._psClosing && !el._psPreShown && !docked(el);
+  const othersOn = (el, extra) => (extra || []).some(o => o !== el) || all().some(o => o !== el && active(o));
+  function settle(){ all().forEach(o => o.classList.remove('ps-push')); }
+  function reallyHide(el){
+    if(!el._psClosing) return;
+    el._psClosing = false; el._psPushed = false;
+    el.classList.remove('ps-out', 'ps-out-push', 'ps-covered', 'ps-push');
+    el._psReal = true; el.style.display = 'none';
+    settle();
+  }
+  function startClose(el, restoreTo, ups){
+    el.style.display = restoreTo;              // 되돌려 둔다(화면에는 한 번도 안 사라진다)
+    el._psClosing = true; el._psRestored = true;
+    const more = getMore();
+    if(ups.some(u => u !== el) || othersOn(el)){   // 같은 순간 다른 창이 열렸다: 가려질 때까지 두었다가 조용히 닫는다
+      if(el === more) moreCovered = true;
+      el.classList.add('ps-covered');
+      el._psT = setTimeout(()=> reallyHide(el), OPEN_MS + 10);
+      return;
+    }
+    let kind = 'ps-out';
+    if(el._psPushed){
+      kind = 'ps-out-push';
+      if(moreCovered && more && !isOn(more)){
+        moreCovered = false; more._psPreShown = true; more.style.display = 'flex';
+        setTimeout(()=>{ more._psPreShown = false; }, CLOSE_MS + 80);
+      }
+    }
+    el.classList.add(kind);
+    el._psT = setTimeout(()=> reallyHide(el), CLOSE_MS);
+  }
+  function opened(el, justHidden){
+    if(el._psPreShown || el._psClosing) return;
+    if(el === getMore()) moreCovered = false;
+    if(othersOn(el, justHidden)){   // justHidden: 같은 순간 숨겨진 창(앞 창) — 아직 되돌리기 전이라 "보이던 창"으로 센다
+      el._psPushed = true; el.classList.add('ps-push');
+      clearTimeout(el._psPT); el._psPT = setTimeout(settle, OPEN_MS);
+    } else el._psPushed = false;
+  }
+  new MutationObserver(recs => {
+    const ups = [], downs = [];
+    for(const r of recs){
+      if(r.type === 'attributes'){
+        const el = r.target; if(!el.classList || !el.classList.contains('modal-backdrop')) continue;
+        const m = /display:\s*(flex|block)/.exec(r.oldValue || '');
+        const was = !!m, now = isOn(el);
+        if(!was && now){ if(ups.indexOf(el) < 0) ups.push(el); }
+        else if(was && !now){
+          if(el._psReal){ el._psReal = false; continue; }          // 우리가 낸 마지막 숨김
+          if(downs.every(d => d.el !== el)) downs.push({ el, to: m[1] });
+        }
+      } else r.addedNodes.forEach(n => {
+        if(n && n.nodeType === 1 && n.classList && n.classList.contains('modal-backdrop') && isOn(n) && ups.indexOf(n) < 0) ups.push(n);
+      });
+    }
+    // 되돌림으로 생긴 변화는 무시
+    const realUps = ups.filter(el => { if(el._psRestored){ el._psRestored = false; return false; } return true; });
+    const downsNow = downs.filter(d => !d.el._psClosing && !isOn(d.el) && !(realUps.indexOf(d.el) >= 0));
+    realUps.forEach(u => opened(u, downsNow.map(d => d.el)));
+    downsNow.forEach(d => startClose(d.el, d.to, realUps));
+  }).observe(document.documentElement, { subtree:true, childList:true, attributes:true, attributeFilter:['style'], attributeOldValue:true });
+})();
+</script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js" integrity="sha384-+mbV2IY1Zk/X1p/nWllGySJSUN8uMs+gUAN10Or95UBH0fpj6GfKgPmgC5EXieXG" crossorigin="anonymous"></script>
 <script src="https://unpkg.com/docx@8.0.4/build/index.js" integrity="sha384-xzNG4wBBQCiwlqbmHwZ/l2XY786AIBVu9741HHbxJIT479x3TRihocOSZmHVIKNx" crossorigin="anonymous"></script>
 <script src="https://unpkg.com/@supabase/supabase-js@2.118.0/dist/umd/supabase.js" integrity="sha384-TcHRA3zBbn+Lexh5n+Oil4guNPOS3rjNDpGRAN46u/s/mB2IZ50ceC6TYDU2yvgK" crossorigin="anonymous"></script>
@@ -2679,10 +2756,20 @@ html{ touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
   @keyframes psModalPop{ from{ opacity:0; transform:translateY(10px) scale(.985); } to{ opacity:1; transform:none; } }
   .modal-backdrop{ animation: psModalFade .16s ease-out; }
   .modal-backdrop > .modal{ animation: psModalPop .2s ease-out; }
-  /* 창에서 창으로 바로 넘어갈 때(더보기 ↔ 하위 창)는 바탕을 다시 깔지 않고 창 안쪽만 부드럽게 바꾼다 — 닫히는 창과 열리는 창이 겹쳐 앞 화면이 비치던 현상 방지 */
-  .modal-backdrop.ps-swap{ animation:none; }
-  .modal-backdrop.ps-swap > .modal{ animation: psModalFade .14s ease-out; }
-  @media (prefers-reduced-motion: reduce){ .modal-backdrop, .modal-backdrop > .modal{ animation:none; } }
+  /* v261: 창 전환. 하위 창(더보기에서 연 창)은 옆에서 밀려 들어오고, 닫으면 옆으로 빠지며 아래의 더보기가 드러난다.
+     일반 창은 아래로 내려가며 사라진다. (닫힘·전환 시점은 아래 "창 전환" 스크립트가 맡는다) */
+  @keyframes psSlideIn{ from{ opacity:0; transform:translateX(44px); } to{ opacity:1; transform:none; } }
+  @keyframes psSlideOut{ from{ opacity:1; transform:none; } to{ opacity:0; transform:translateX(44px); } }
+  @keyframes psPopOut{ from{ opacity:1; transform:none; } to{ opacity:0; transform:translateY(10px) scale(.985); } }
+  @keyframes psFadeOut{ from{ opacity:1; } to{ opacity:0; } }
+  .modal-backdrop.ps-push{ background:transparent; animation:none; }
+  .modal-backdrop.ps-push > .modal{ animation: psSlideIn .24s cubic-bezier(.2,.8,.2,1); }
+  .modal-backdrop.ps-out{ pointer-events:none; animation: psFadeOut .18s ease-in forwards; }
+  .modal-backdrop.ps-out > .modal{ animation: psPopOut .18s ease-in forwards; }
+  .modal-backdrop.ps-out-push{ pointer-events:none; animation: psFadeOut .2s ease-in forwards; }
+  .modal-backdrop.ps-out-push > .modal{ animation: psSlideOut .2s ease-in forwards; }
+  .modal-backdrop.ps-covered{ pointer-events:none; }
+  @media (prefers-reduced-motion: reduce){ .modal-backdrop, .modal-backdrop > .modal, .modal-backdrop.ps-out, .modal-backdrop.ps-out > .modal, .modal-backdrop.ps-out-push, .modal-backdrop.ps-out-push > .modal, .modal-backdrop.ps-push > .modal{ animation:none !important; } }
   /* v257: 창 안쪽 스크롤 칸이 위아래 + 좌우로 같이 움직이던 문제 — 가로 스크롤을 막고 바깥 화면으로 번지지 않게 한다 */
   .modal-backdrop > .modal > div[style*="overflow-y:auto"], #dmVersionsModal #dvBody{ overflow-x:hidden !important; overscroll-behavior:contain; min-width:0; }
   #dmVersionsModal #dvBody table{ width:100%; max-width:100%; }
@@ -3834,7 +3921,7 @@ document.addEventListener('click', function(e){
   // 빌드 식별자 — service-worker.js 의 CACHE_NAME 과 함께 올린다. 진단로그의
   // "앱 시작" 항목에 찍혀서, 두 기기가 서로 다른 버전을 쓰고 있는지(=한쪽 PWA가
   // 옛 캐시를 물고 있는지) 바로 확인할 수 있다.
-  const PS_BUILD = 'v260';
+  const PS_BUILD = 'v261';
   try{ window.__PS_BUILD = PS_BUILD; }catch(e){}
   try{
     document.addEventListener('DOMContentLoaded', ()=>{
@@ -28510,35 +28597,6 @@ document.addEventListener('click', function(e){
   }
   window.psIconize = fixTree;
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
-})();
-</script>
-
-<!-- ===== 창 ↔ 창 전환 (v259) =====
- 한 창이 닫히며 다른 창이 열릴 때(더보기 → 손상마스터, 손상마스터 → 더보기 등) 바탕이 한 번 사라졌다 다시 깔리며 앞 화면이 비쳐 보였다.
- "다른 창이 막 닫혔거나 아직 열려 있는 상태"에서 열리는 창은 바탕 애니메이션 없이 창 안쪽만 부드럽게 나타나게 한다. -->
-<script>
-(function(){
-  let lastHide = 0;
-  const vis = el => el.style.display && el.style.display !== 'none';
-  const othersVisible = el => [].some.call(document.querySelectorAll('.modal-backdrop'), o => o !== el && vis(o) && o.offsetParent !== null);
-  function shown(el){ if(Date.now() - lastHide < 300 || othersVisible(el)) el.classList.add('ps-swap'); }
-  function hidden(el){ lastHide = Date.now(); el.classList.remove('ps-swap'); }
-  function onNode(n, added){
-    if(!n || n.nodeType !== 1) return;
-    if(n.classList && n.classList.contains('modal-backdrop') && added && vis(n)) shown(n);
-  }
-  new MutationObserver(recs => {
-    // 같은 순간에 일어난 변화는 "닫힘"을 먼저 처리한 뒤 "열림"을 처리한다(순서와 상관없이 창 전환으로 알아보도록)
-    const ups = [];
-    for(const r of recs){
-      if(r.type === 'attributes'){
-        const el = r.target; if(!el.classList || !el.classList.contains('modal-backdrop')) continue;
-        const was = /display:\s*(flex|block)/.test(r.oldValue || ''), now = vis(el);
-        if(now && !was) ups.push(el); else if(!now && was) hidden(el);
-      } else r.addedNodes.forEach(n => { if(n && n.nodeType === 1 && n.classList && n.classList.contains('modal-backdrop') && vis(n)) ups.push(n); });
-    }
-    ups.forEach(el => { if(vis(el)) shown(el); });
-  }).observe(document.documentElement, { subtree:true, childList:true, attributes:true, attributeFilter:['style'], attributeOldValue:true });
 })();
 </script>
 
