@@ -11,5 +11,6 @@ ok(/orgTarget\.appendChild\(orgBox\)/.test(s), '조직 카드를 넘겨 보기 �
 ok(!/chips\[i\]\.scrollIntoView/.test(s), '칩 이동에 scrollIntoView 를 쓰지 않는다(바깥 화면이 밀림)');
 ok(/overflow-y:hidden; overscroll-behavior-x:contain/.test(s), '카드 칸은 위아래로 스크롤되지 않는다');
 ok(/btn\.dataset\.psLast/.test(s) && /pb\.dataset\.psLast/.test(s), '전차 버튼은 마지막으로 쓴 값과 비교해 같으면 다시 쓰지 않는다');
+ok(!/slider\.style\.height\s*=/.test(s) && !/const fade = /.test(s), '카드 높이 맞추기·흐림 효과를 쓰지 않는다(끊김 방지, v252)');
 console.log(fail ? '실패 ' + fail : '실패 0');
 process.exit(fail ? 1 : 0);

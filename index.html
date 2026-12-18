@@ -3812,7 +3812,7 @@ document.addEventListener('click', function(e){
   // 빌드 식별자 — service-worker.js 의 CACHE_NAME 과 함께 올린다. 진단로그의
   // "앱 시작" 항목에 찍혀서, 두 기기가 서로 다른 버전을 쓰고 있는지(=한쪽 PWA가
   // 옛 캐시를 물고 있는지) 바로 확인할 수 있다.
-  const PS_BUILD = 'v251';
+  const PS_BUILD = 'v252';
   try{ window.__PS_BUILD = PS_BUILD; }catch(e){}
   try{
     document.addEventListener('DOMContentLoaded', ()=>{
@@ -9622,15 +9622,14 @@ document.addEventListener('click', function(e){
         chipRow.style.cssText = 'flex:1; display:flex; gap:6px; overflow-x:auto; scrollbar-width:none; padding:2px 0;';
         nav.appendChild(prevB); nav.appendChild(chipRow); nav.appendChild(nextB);
         const slider = document.createElement('div');
-        slider.style.cssText = 'display:flex; gap:10px; overflow-x:auto; scroll-snap-type:x mandatory; scrollbar-width:none; align-items:flex-start; -webkit-overflow-scrolling:touch; overflow-y:hidden; overscroll-behavior-x:contain; transition:height .28s ease;';
+        slider.style.cssText = 'display:flex; gap:10px; overflow-x:auto; scroll-snap-type:x mandatory; scrollbar-width:none; align-items:flex-start; -webkit-overflow-scrolling:touch; overflow-y:hidden; overscroll-behavior-x:contain;';
         const dotRow = document.createElement('div');
         dotRow.style.cssText = 'display:flex; justify-content:center; gap:6px; margin:2px 0 6px;';
         orgSection.appendChild(nav); orgSection.appendChild(slider); orgSection.appendChild(dotRow);
         const chips = [], dots = [], slides = [];
         let cur = 0;
         const GAP = 10;
-        const fade = ()=>{ const w = slider.clientWidth + GAP; slides.forEach((sl, k)=>{ const d = Math.min(1, Math.abs(slider.scrollLeft - k * w) / w); sl.style.opacity = String(1 - 0.55 * d); sl.style.transform = 'scale(' + (1 - 0.03 * d) + ')'; }); };
-        const fitHeight = ()=>{ const sl = slides[cur]; if(sl) slider.style.height = sl.offsetHeight + 'px'; };
+        const fitHeight = ()=>{};   // 카드 높이를 맞추지 않는다 — 가장 큰 카드 높이를 그대로 써서 넘길 때 크기가 출렁이지 않게
         const mark = (i, save)=>{
           cur = i;
           chips.forEach((c, k)=>{
@@ -9668,18 +9667,18 @@ document.addEventListener('click', function(e){
         slider.addEventListener('scroll', ()=>{
           if(slider.scrollTop) slider.scrollTop = 0;   // 입력칸 포커스 등으로 카드 칸이 위아래로 밀려도 바로 제자리로
           if(raf) return;
-          raf = requestAnimationFrame(()=>{ raf = 0; fade(); if(Date.now() < lockUntil) return; syncFromScroll(); });
+          raf = requestAnimationFrame(()=>{ raf = 0; if(Date.now() < lockUntil) return; syncFromScroll(); });
         });
         // 입력칸에 글자를 쓰는 동안에는 옆으로 넘어가지 않게 한다
         slider.addEventListener('focusin', (e)=>{ if(e.target && /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) slider.style.overflowX = 'hidden'; });
         slider.addEventListener('focusout', ()=>{ slider.style.overflowX = 'auto'; });
         // 카드 안 내용(팀원 목록 불러오기·접기 등)으로 높이가 바뀌면 현재 카드에 맞춰 다시 맞춘다
-        try{ if(window.ResizeObserver){ const ro = new ResizeObserver(()=> fitHeight()); orgCarousel = { ro, slides }; } }catch(e){}
+        
         orgTarget = slider;
         orgCarouselInit = ()=>{
           let start = myOrganizations.findIndex(o => o.id === (function(){ try{ return localStorage.getItem('ps_org_slide'); }catch(e){ return null; } })());
           if(start < 0) start = Math.max(0, myOrganizations.findIndex(o => o.id === activeOrganizationId));
-          requestAnimationFrame(()=>{ slider.style.transition = 'none'; go(start, false); fitHeight(); fade(); setTimeout(()=>{ slider.style.transition = 'height .28s ease'; }, 50); });
+          requestAnimationFrame(()=>{ go(start, false); });
         };
         orgCarouselSlides = slides;
       }
@@ -9690,7 +9689,7 @@ document.addEventListener('click', function(e){
 
         const orgBox = document.createElement('div');
         orgBox.style.cssText = 'background:var(--panel-2); border:' + (isSelectedOrg ? '2px solid var(--amber)' : '1px solid var(--line)') + '; border-radius:6px; padding:10px 12px; margin-bottom:12px;' +
-          (orgTarget !== orgSection ? ' flex:0 0 100%; box-sizing:border-box; min-width:0; scroll-snap-align:center; scroll-snap-stop:always; margin-bottom:0; transition:opacity .2s, transform .2s;' : '');
+          (orgTarget !== orgSection ? ' flex:0 0 100%; box-sizing:border-box; min-width:0; scroll-snap-align:center; scroll-snap-stop:always; margin-bottom:0;' : '');
         
         const headRow = document.createElement('div');
         headRow.style.cssText = 'display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px;';
@@ -9747,7 +9746,15 @@ document.addEventListener('click', function(e){
         // 멤버 목록
         const memberSec = document.createElement('div');
         memberSec.style.cssText = 'margin-top:8px; font-size:12px;';
-        const memFold = psFoldSection('팀원 목록', 'members', false);
+        // 팀원 목록은 접지 않고 항상 펼쳐 둔다(조직을 옆으로 넘길 때 카드 높이가 바뀌어 흔들리지 않게)
+        const memFold = (()=>{
+          const wrap = document.createElement('div'), hd = document.createElement('div'), body = document.createElement('div');
+          hd.style.cssText = 'font-weight:600; padding:6px 0; font-size:12px;';
+          const t = document.createElement('span'); t.textContent = '팀원 목록';
+          const sm = document.createElement('span'); sm.style.cssText = 'font-weight:400; color:var(--sub);';
+          hd.appendChild(t); hd.appendChild(sm); wrap.appendChild(hd); wrap.appendChild(body);
+          return { wrap, body, setSummary: (txt)=>{ sm.textContent = txt ? ' · ' + txt : ''; } };
+        })();
         memberSec.appendChild(memFold.wrap);
 
         const memberListDiv = document.createElement('div');
