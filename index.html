@@ -3807,7 +3807,7 @@ document.addEventListener('click', function(e){
   // 빌드 식별자 — service-worker.js 의 CACHE_NAME 과 함께 올린다. 진단로그의
   // "앱 시작" 항목에 찍혀서, 두 기기가 서로 다른 버전을 쓰고 있는지(=한쪽 PWA가
   // 옛 캐시를 물고 있는지) 바로 확인할 수 있다.
-  const PS_BUILD = 'v242';
+  const PS_BUILD = 'v243';
   try{ window.__PS_BUILD = PS_BUILD; }catch(e){}
   try{
     document.addEventListener('DOMContentLoaded', ()=>{
@@ -9257,6 +9257,42 @@ document.addEventListener('click', function(e){
     });
   })();
 
+  // v243: 접고 펼 수 있는 구역. 기본은 접힘, 사용자가 바꾼 상태는 기기에 기억한다(localStorage 'ps_fold_<key>').
+  // 반환: { wrap, body, setSummary(text) } — 제목 줄 전체가 단추이고, 접힌 동안은 한 줄 요약을 보여 준다.
+  function psFoldSection(title, key, defaultOpen){
+    const lsKey = 'ps_fold_' + key;
+    let open = !!defaultOpen;
+    try{ const v = localStorage.getItem(lsKey); if(v === '1') open = true; else if(v === '0') open = false; }catch(e){}
+    const wrap = document.createElement('div');
+    const hd = document.createElement('button');
+    hd.type = 'button';
+    hd.style.cssText = 'display:flex; align-items:center; gap:6px; width:100%; background:none; border:0; padding:6px 0; cursor:pointer; text-align:left; font-size:12px; color:var(--text); font-family:inherit;';
+    const arrow = document.createElement('span');
+    arrow.style.cssText = 'display:inline-block; width:14px; color:var(--sub); transition:transform .15s;';
+    arrow.textContent = '▾';
+    const t = document.createElement('span');
+    t.style.cssText = 'font-weight:600;';
+    t.textContent = title;
+    const sum = document.createElement('span');
+    sum.style.cssText = 'color:var(--sub); flex:1;';
+    hd.appendChild(arrow); hd.appendChild(t); hd.appendChild(sum);
+    const body = document.createElement('div');
+    const apply = ()=>{
+      hd.setAttribute('aria-expanded', open ? 'true' : 'false');
+      arrow.style.transform = open ? 'none' : 'rotate(-90deg)';
+      body.style.display = open ? '' : 'none';
+      sum.style.display = open ? 'none' : '';
+    };
+    hd.addEventListener('click', ()=>{
+      open = !open;
+      try{ localStorage.setItem(lsKey, open ? '1' : '0'); }catch(e){}
+      apply();
+    });
+    wrap.appendChild(hd); wrap.appendChild(body);
+    apply();
+    return { wrap, body, setSummary: (txt)=>{ sum.textContent = txt ? ' ' + txt : ''; } };
+  }
+
   function renderCloudSyncBody(){
     try{ refreshAccountChip(); }catch(e){}
     if(!cloudSyncBody) return;
@@ -9583,15 +9619,13 @@ document.addEventListener('click', function(e){
         // 멤버 목록
         const memberSec = document.createElement('div');
         memberSec.style.cssText = 'margin-top:8px; font-size:12px;';
-        const memTitle = document.createElement('div');
-        memTitle.style.cssText = 'color:var(--sub); font-size:12px; margin-bottom:4px;';
-        memTitle.textContent = '팀원 목록:';
-        memberSec.appendChild(memTitle);
+        const memFold = psFoldSection('팀원 목록', 'members', false);
+        memberSec.appendChild(memFold.wrap);
 
         const memberListDiv = document.createElement('div');
         memberListDiv.style.cssText = 'font-size:12px; color:var(--text);';
         memberListDiv.innerHTML = psLoadingHtml('팀원 불러오는 중');
-        memberSec.appendChild(memberListDiv);
+        memFold.body.appendChild(memberListDiv);
         orgBox.appendChild(memberSec);
 
         // 관리자에게는 팀원별 "마지막 로그인 · 사용 기기 수"도 보여 준다(계정을 여러 사람이 나눠 쓰는지 가늠하는 용도).
@@ -9602,6 +9636,11 @@ document.addEventListener('click', function(e){
         Promise.all([fetchOrganizationMembers(org.id), fetchActivity]).then(([members, acts])=>{
           const actByUser = new Map((acts || []).map(a => [a.user_id, a]));
           memberListDiv.innerHTML = '';
+          {
+            const act = members.filter(m => m.status !== 'revoked');
+            const inv = act.filter(m => m.status === 'invited').length;
+            memFold.setSummary(act.length + '명' + (inv ? ' · 초대중 ' + inv : ''));
+          }
           if(members.length === 0){
             memberListDiv.innerHTML = '<div class="hint">등록된 팀원이 없습니다.</div>';
             return;
@@ -9725,21 +9764,27 @@ document.addEventListener('click', function(e){
           // 최근 초대 목록
           const invListWrap = document.createElement('div');
           invListWrap.style.cssText = 'margin-top:10px;';
-          const invListTitle = document.createElement('div');
-          invListTitle.style.cssText = 'font-size:12px; color:var(--sub); margin-bottom:4px;';
-          invListTitle.textContent = '초대 목록 (최근 5건):';
-          invListWrap.appendChild(invListTitle);
+          const invFold = psFoldSection('초대 목록 (최근 5건)', 'invites', false);
+          invListWrap.appendChild(invFold.wrap);
 
           const invListContainer = document.createElement('div');
           invListContainer.style.cssText = 'font-size:12px;';
-          invListWrap.appendChild(invListContainer);
+          invFold.body.appendChild(invListContainer);
           inviteCard.appendChild(invListWrap);
 
           fetchOrganizationInvitations(org.id).then(invs => {
             invListContainer.innerHTML = '';
             if(invs.length === 0){
+              invFold.setSummary('없음');
               invListContainer.innerHTML = '<span class="hint">발급된 초대 링크가 없습니다.</span>';
               return;
+            }
+            {
+              const shown = invs.slice(0, 5);
+              const valid = shown.filter(i => i.statusKey === 'VALID').length;
+              const used = shown.filter(i => i.statusKey === 'USED').length;
+              const other = shown.length - valid - used;
+              invFold.setSummary(shown.length + '건' + (valid ? ' · 대기 ' + valid : '') + (used ? ' · 사용 ' + used : '') + (other ? ' · 만료/취소 ' + other : ''));
             }
             invs.slice(0, 5).forEach(inv => {
               const itemRow = document.createElement('div');
@@ -9813,6 +9858,48 @@ document.addEventListener('click', function(e){
       cloudSyncBody.appendChild(h3);
       cloudSyncBody.appendChild(syncedNote);
       cloudSyncBody.appendChild(pushBtn);
+    }
+
+    // v243: 서버 용량 확인(사진 저장소·데이터베이스). 무료 요금제 한도(1GB) 대비 막대로 보여 준다.
+    {
+      const box = document.createElement('div');
+      box.style.cssText = 'margin-top:14px; padding:8px 10px; border:1px solid var(--line); border-radius:8px; font-size:12px;';
+      const head = document.createElement('div');
+      head.style.cssText = 'display:flex; align-items:center; gap:8px; margin-bottom:4px;';
+      const ttl = document.createElement('b'); ttl.textContent = '서버 용량'; ttl.style.flex = '1';
+      const rf = document.createElement('button');
+      rf.className = 'ghost'; rf.style.cssText = 'padding:2px 8px; font-size:12px;'; rf.textContent = '새로고침';
+      head.appendChild(ttl); head.appendChild(rf);
+      const out = document.createElement('div');
+      box.appendChild(head); box.appendChild(out);
+      const load = async (force)=>{
+        if(!supabaseClient || !supabaseSession){ out.innerHTML = '<span class="hint">로그인 후 확인할 수 있습니다.</span>'; return; }
+        if(!navigator.onLine){ out.innerHTML = '<span class="hint">온라인에서만 확인할 수 있습니다.</span>'; return; }
+        out.innerHTML = psLoadingHtml('용량 확인 중');
+        try{
+          let r;
+          if(force !== true && window.__psUsageCache && Date.now() - window.__psUsageCache.at < 60000) r = { data: window.__psUsageCache.data };   // 1분 안에는 다시 묻지 않는다
+          else { r = await supabaseClient.rpc('ps_storage_usage'); if(!r.error && r.data) window.__psUsageCache = { at: Date.now(), data: r.data }; }
+          const u = r && r.data;
+          if(r.error || !u) throw (r.error || new Error('응답 없음'));
+          const LIMIT_MB = 1024; // 무료 요금제의 사진 저장소 한도. 요금제가 다르면 참고용.
+          const mb = Number(u.storage_mb) || 0, dbmb = Number(u.db_mb) || 0;
+          const pct = Math.min(100, Math.round(mb / LIMIT_MB * 100));
+          const color = mb > LIMIT_MB ? 'var(--danger, #e74c3c)' : (mb > LIMIT_MB * 0.8 ? '#f39c12' : 'var(--accent, #2ecc71)');
+          const unused = Math.max(0, Math.round((mb - Number(u.used_mb || 0)) * 10) / 10);
+          out.innerHTML =
+            '<div style="height:8px; background:var(--panel-2); border-radius:4px; overflow:hidden; margin:4px 0;"><div style="height:100%; width:' + pct + '%; background:' + color + ';"></div></div>' +
+            '<div>사진 저장소 <b>' + (Math.round(mb * 10) / 10) + ' MB</b> / ' + LIMIT_MB + ' MB (' + Math.round(mb / LIMIT_MB * 100) + '%) · ' + (u.storage_files || 0) + '장</div>' +
+            '<div style="color:var(--sub);">데이터베이스 ' + (Math.round(dbmb * 10) / 10) + ' MB' + (unused > 0 ? ' · 어디서도 안 쓰는 사진 ' + unused + ' MB' : '') + '</div>' +
+            (mb > LIMIT_MB ? '<div style="color:var(--danger, #e74c3c); margin-top:3px;">무료 한도(1GB)를 넘었습니다. 안 쓰는 프로젝트·사진을 정리해 주세요.</div>' : '') +
+            '<div style="color:var(--sub); margin-top:3px;">모든 사용자 합계 · 한도는 무료 요금제 기준(참고용)</div>';
+        }catch(e){
+          out.innerHTML = '<span class="hint">용량을 불러오지 못했습니다: ' + escapeHtml((e && e.message) || String(e)) + '</span>';
+        }
+      };
+      rf.addEventListener('click', ()=>load(true));
+      cloudSyncBody.appendChild(box);
+      load();
     }
 
     const mgrBtn = document.createElement('button');
