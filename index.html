@@ -3807,7 +3807,7 @@ document.addEventListener('click', function(e){
   // 빌드 식별자 — service-worker.js 의 CACHE_NAME 과 함께 올린다. 진단로그의
   // "앱 시작" 항목에 찍혀서, 두 기기가 서로 다른 버전을 쓰고 있는지(=한쪽 PWA가
   // 옛 캐시를 물고 있는지) 바로 확인할 수 있다.
-  const PS_BUILD = 'v241';
+  const PS_BUILD = 'v242';
   try{ window.__PS_BUILD = PS_BUILD; }catch(e){}
   try{
     document.addEventListener('DOMContentLoaded', ()=>{
@@ -15829,6 +15829,68 @@ document.addEventListener('click', function(e){
             renderCloudManager();
           });
           row.appendChild(btn);
+          if(isTrash){
+            // v242: 삭제 보관함 프로젝트의 사진을 30일 기다리지 않고 바로 정리한다.
+            //  · 이 프로젝트에서만 쓰던 사진만 지운다(다른 프로젝트 — 사용 중·보관 중 모두 — 가 쓰는 사진은 남긴다)
+            //  · 내 폴더 사진만(남의 폴더는 건너뜀) · 프로젝트 이름을 입력해야 진행 · 지운 뒤에는 복원해도 사진이 없다
+            const photoBtn = mk('button', 'flex:1;', '🧹 사진 바로 정리');
+            photoBtn.className = 'danger ghost';
+            photoBtn.addEventListener('click', async ()=>{
+              photoBtn.disabled = true;
+              try{
+                const uid = myUserId();
+                const [dmg, fmk] = await Promise.all([
+                  fetchAllRows('ps_existing_damages', 'project_id,ph:data->photos'),
+                  fetchAllRows('ps_facilities', 'project_id,mk:data->markers')
+                ]);
+                const mineRefs = new Set(), othersRefs = new Set();
+                const put = (pid, arr)=>{
+                  if(!Array.isArray(arr)) return;
+                  arr.forEach(x=>{
+                    const ref = x && x.cloudRef;
+                    if(!ref) return;
+                    (pid === p.id ? mineRefs : othersRefs).add(ref);
+                  });
+                };
+                pts.forEach(r => put(r.project_id, r.ph));
+                dmg.forEach(r => put(r.project_id, r.ph));
+                fmk.forEach(r => { if(Array.isArray(r.mk)) r.mk.forEach(m => put(r.project_id, m && m.photos)); });
+                const mine = [...mineRefs].filter(ref => !othersRefs.has(ref));
+                const mineOwn = mine.filter(ref => uid && ref.indexOf(uid + '/') === 0);
+                const shared = mineRefs.size - mine.length;
+                const others = mine.length - mineOwn.length;
+                if(mineOwn.length === 0){
+                  alert('정리할 사진이 없습니다.\n(이 프로젝트 전용 사진 0장' + (shared ? ' · 다른 프로젝트와 같이 쓰는 ' + shared + '장은 남겨 둠' : '') + (others ? ' · 내 폴더가 아닌 ' + others + '장은 건너뜀' : '') + ')');
+                  return;
+                }
+                const msg = ('"' + p.name + '" 프로젝트에서만 쓰던 사진 ' + mineOwn.length + '장을 서버에서 바로 지웁니다.@@' +
+                  (shared ? '(다른 프로젝트와 같이 쓰는 ' + shared + '장은 남겨 둡니다)@@' : '') +
+                  (others ? '(내 폴더가 아닌 ' + others + '장은 건너뜁니다)@@' : '') +
+                  '@@· 지우면 되돌릴 수 없습니다.@· 이 프로젝트를 나중에 복원해도 이 사진은 돌아오지 않습니다.@· 휴대폰에 이 프로젝트가 남아 있으면 다시 올라갈 수 있으니, 기기에서도 먼저 지워 주세요.@@@@계속할까요?').replace(/@@/g, '\n').replace(/@/g, '\n');
+                if(!await psConfirm(msg)) return;
+                const typed = prompt('확인을 위해 프로젝트 이름을 똑같이 입력해 주세요:\n' + p.name);
+                if(typed === null) return;
+                if(typed.trim() !== String(p.name).trim()){ alert('이름이 달라서 취소했습니다.'); return; }
+                photoBtn.textContent = '지우는 중…';
+                let deleted = 0, failed = 0;
+                for(let i = 0; i < mineOwn.length; i += 100){
+                  const batch = mineOwn.slice(i, i + 100);
+                  try{
+                    const { data, error } = await supabaseClient.storage.from('ps-photos').remove(batch);
+                    if(error) failed += batch.length; else deleted += (data ? data.length : batch.length);
+                  }catch(e){ failed += batch.length; }
+                }
+                try{ logActivity('삭제 보관함 사진 바로 정리', '"' + p.name + '" ' + deleted + '장 삭제' + (failed ? ' / 실패 ' + failed + '장' : '')); }catch(e){}
+                try{ diagLog('cloud', '삭제 보관함 사진 바로 정리', { deleted, failed, shared, projectId: p.id }); }catch(e){}
+                alert(deleted + '장을 지웠습니다.' + (failed ? '\n(' + failed + '장은 실패했습니다. 잠시 뒤 다시 눌러 주세요)' : ''));
+              }catch(e){
+                alert('정리 중 오류가 발생했습니다: ' + ((e && e.message) || e));
+              }finally{
+                renderCloudManager();
+              }
+            });
+            row.appendChild(photoBtn);
+          }
           c.appendChild(row);
         } else {
           c.appendChild(mk('div', 'font-size:12px; color:var(--muted); margin-top:6px;', p.organization_id ? '삭제 권한 없음 (조직 Owner/Admin만 가능)' : '삭제 권한 없음 (만든 사람만 가능)'));
