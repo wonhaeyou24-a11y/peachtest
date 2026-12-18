@@ -3265,8 +3265,12 @@ body{ background:#fff; background-image:none; }
           <span class="more-item-desc" id="btnCompleteFacilityDesc">누락 여부를 먼저 확인한 뒤 완료 처리합니다</span>
         </button>
         <button class="more-item" id="btnCloudSync">
-          <span class="more-item-title">☁️ 팀 동기화 · 조직</span>
-          <span class="more-item-desc">로그인 · 조직/팀원 관리 · 클라우드 프로젝트 불러오기 · 팀원 자료 가져오기</span>
+          <span class="more-item-title">☁️ 클라우드 · 백업</span>
+          <span class="more-item-desc">로그인 · 클라우드 백업 · 팀원 자료 가져오기 · 서버 용량 · 클라우드 프로젝트 불러오기</span>
+        </button>
+        <button class="more-item" id="btnOrgManage">
+          <span class="more-item-title">👥 조직 · 팀원</span>
+          <span class="more-item-desc">조직 전환 · 팀원 목록 · 초대 링크 · 초대 목록 · 조직 만들기</span>
         </button>
         <button class="more-item" id="btnExistingDamages">
           <span class="more-item-title">기존손상 관리</span>
@@ -3466,7 +3470,7 @@ body{ background:#fff; background-image:none; }
 <div class="modal-backdrop" id="cloudSyncModal" style="display:none;">
   <div class="modal">
     <div class="modal-head">
-      <h2>☁️ 클라우드 동기화</h2>
+      <h2 id="cloudSyncTitle">☁️ 클라우드 · 백업</h2>
       <button class="close-x" id="closeCloudSync" aria-label="닫기">✕</button>
     </div>
     <div class="modal-body">
@@ -3814,7 +3818,7 @@ document.addEventListener('click', function(e){
   // 빌드 식별자 — service-worker.js 의 CACHE_NAME 과 함께 올린다. 진단로그의
   // "앱 시작" 항목에 찍혀서, 두 기기가 서로 다른 버전을 쓰고 있는지(=한쪽 PWA가
   // 옛 캐시를 물고 있는지) 바로 확인할 수 있다.
-  const PS_BUILD = 'v253';
+  const PS_BUILD = 'v254';
   try{ window.__PS_BUILD = PS_BUILD; }catch(e){}
   try{
     document.addEventListener('DOMContentLoaded', ()=>{
@@ -9303,6 +9307,7 @@ document.addEventListener('click', function(e){
   (function(){
     const chip = document.getElementById('btnAccountChip');
     if(chip) chip.addEventListener('click', ()=>{
+      cloudSyncView = 'cloud';
       renderCloudSyncBody();
       cloudSyncModal.style.display = 'flex';   // 더보기 메뉴를 거치지 않고 바로 연다(닫을 때 더보기가 튀어나오지 않게)
     });
@@ -9344,10 +9349,13 @@ document.addEventListener('click', function(e){
     return { wrap, body, setSummary: (txt)=>{ sum.textContent = txt ? ' ' + txt : ''; } };
   }
 
+  // v253: 더보기의 "클라우드 · 백업"(cloud)과 "조직 · 팀원"(org)을 같은 창에서 따로 보여 준다
+  let cloudSyncView = 'cloud';
   function renderCloudSyncBody(){
     try{ refreshAccountChip(); }catch(e){}
     if(!cloudSyncBody) return;
     cloudSyncBody.innerHTML = '';
+    try{ const tt = document.getElementById('cloudSyncTitle'); if(tt) tt.textContent = cloudSyncView === 'org' ? '👥 조직 · 팀원' : '☁️ 클라우드 · 백업'; }catch(e){}
 
     if(!supabaseSession){
       const hint = document.createElement('div');
@@ -9441,6 +9449,7 @@ document.addEventListener('click', function(e){
     // ---- 초대 링크로 조직에 가입 (이미 로그인한 상태에서 링크를 붙여넣기) ----
     // 가입/로그인을 먼저 했거나 이메일 인증을 거치며 초대 정보를 잃은 경우에도, 받은 링크를 여기에 붙여넣으면 바로 수락된다.
     (function(){
+      if(cloudSyncView !== 'org') return;   // 초대 링크 가입은 "조직 · 팀원" 화면에서
       const det = document.createElement('details');
       det.style.cssText = 'margin-top:10px; padding:8px 10px; border:1px solid var(--line); border-radius:6px; background:var(--panel-2);';
       if(myOrganizations.length === 0) det.open = true;
@@ -9515,6 +9524,7 @@ document.addEventListener('click', function(e){
 
     // ---- 팀원 최신자료 가져오기 (현재 조직 프로젝트를 보고 있을 때) ----
     (function(){
+      if(cloudSyncView !== 'cloud') return;
       const curProj = projects.find(p => p.id === currentProjectId);
       if(!curProj || !curProj.organizationId) return;
       const box = document.createElement('div');
@@ -9538,7 +9548,7 @@ document.addEventListener('click', function(e){
     })();
 
     // ---- 다중 조직 전환 선택기 (Organization Selector) ----
-    if(myOrganizations.length > 1){
+    if(myOrganizations.length > 1 && cloudSyncView === 'cloud'){
       const orgSwitchBox = document.createElement('div');
       orgSwitchBox.style.cssText = 'margin-top:12px; padding:10px; background:var(--panel-2); border:1px solid var(--line); border-radius:6px;';
       const orgSwitchTitle = document.createElement('div');
@@ -9572,7 +9582,8 @@ document.addEventListener('click', function(e){
     }
 
     // ---- 조직 관리 섹션 ----
-    let orgCarouselInit = null, orgCarousel = null, orgCarouselSlides = null;   // v248: 조직이 2개 이상일 때만 쓰는 넘겨 보기 카드
+    let orgCarouselInit = null, orgCarousel = null, orgCarouselSlides = null;
+    if(cloudSyncView === 'org'){   // v248: 조직이 2개 이상일 때만 쓰는 넘겨 보기 카드
     const orgSection = document.createElement('div');
     orgSection.style.cssText = 'margin-top:16px; padding-top:12px; border-top:1px solid var(--line);';
     const orgHeaderRow = document.createElement('div');
@@ -9962,6 +9973,8 @@ document.addEventListener('click', function(e){
     }
     cloudSyncBody.appendChild(orgSection);
     if(orgCarouselInit){ try{ orgCarouselInit(); }catch(e){} }
+    return;   // 조직 · 팀원 화면은 여기까지
+    }
 
     // ---- 프로젝트 백업 및 동기화 ----
     const curProject = projects.find(p => p.id === currentProjectId);
@@ -10081,6 +10094,14 @@ document.addEventListener('click', function(e){
 
   btnCloudSync.addEventListener('click', ()=>{
     moreModal.style.display = 'none';
+    cloudSyncView = 'cloud';
+    renderCloudSyncBody();
+    cloudSyncModal.style.display = 'flex';
+  });
+  const btnOrgManage = document.getElementById('btnOrgManage');
+  if(btnOrgManage) btnOrgManage.addEventListener('click', ()=>{
+    moreModal.style.display = 'none';
+    cloudSyncView = 'org';
     renderCloudSyncBody();
     cloudSyncModal.style.display = 'flex';
   });
