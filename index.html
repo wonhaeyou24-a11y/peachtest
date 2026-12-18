@@ -3812,7 +3812,7 @@ document.addEventListener('click', function(e){
   // 빌드 식별자 — service-worker.js 의 CACHE_NAME 과 함께 올린다. 진단로그의
   // "앱 시작" 항목에 찍혀서, 두 기기가 서로 다른 버전을 쓰고 있는지(=한쪽 PWA가
   // 옛 캐시를 물고 있는지) 바로 확인할 수 있다.
-  const PS_BUILD = 'v247';
+  const PS_BUILD = 'v248';
   try{ window.__PS_BUILD = PS_BUILD; }catch(e){}
   try{
     document.addEventListener('DOMContentLoaded', ()=>{
@@ -9570,6 +9570,7 @@ document.addEventListener('click', function(e){
     }
 
     // ---- 조직 관리 섹션 ----
+    let orgCarouselInit = null, orgCarousel = null, orgCarouselSlides = null;   // v248: 조직이 2개 이상일 때만 쓰는 넘겨 보기 카드
     const orgSection = document.createElement('div');
     orgSection.style.cssText = 'margin-top:16px; padding-top:12px; border-top:1px solid var(--line);';
     const orgHeaderRow = document.createElement('div');
@@ -9605,13 +9606,89 @@ document.addEventListener('click', function(e){
       orgHint.textContent = '아직 속한 조직이 없습니다. "새 조직 만들기"로 조직을 생성하거나 초대 링크를 받아 참여하세요.';
       orgSection.appendChild(orgHint);
     } else {
+      // v248: 조직이 2개 이상이면 좌우로 넘겨 보는 카드(스와이프 + 이름 칩 + ‹ › 버튼 + 점). 1개면 예전처럼 그대로.
+      let orgTarget = orgSection;
+      if(myOrganizations.length >= 2){
+        const nav = document.createElement('div');
+        nav.style.cssText = 'display:flex; align-items:center; gap:6px; margin-bottom:8px;';
+        const mkArrow = (txt, label)=>{
+          const b = document.createElement('button');
+          b.type = 'button'; b.className = 'ghost'; b.textContent = txt; b.setAttribute('aria-label', label);
+          b.style.cssText = 'flex:none; width:30px; height:30px; padding:0; border-radius:15px; font-size:16px; line-height:1;';
+          return b;
+        };
+        const prevB = mkArrow('‹', '이전 조직'), nextB = mkArrow('›', '다음 조직');
+        const chipRow = document.createElement('div');
+        chipRow.style.cssText = 'flex:1; display:flex; gap:6px; overflow-x:auto; scrollbar-width:none; padding:2px 0;';
+        nav.appendChild(prevB); nav.appendChild(chipRow); nav.appendChild(nextB);
+        const slider = document.createElement('div');
+        slider.style.cssText = 'display:flex; gap:10px; overflow-x:auto; scroll-snap-type:x mandatory; scrollbar-width:none; align-items:flex-start; -webkit-overflow-scrolling:touch; transition:height .15s;';
+        const dotRow = document.createElement('div');
+        dotRow.style.cssText = 'display:flex; justify-content:center; gap:6px; margin:2px 0 6px;';
+        orgSection.appendChild(nav); orgSection.appendChild(slider); orgSection.appendChild(dotRow);
+        const chips = [], dots = [], slides = [];
+        let cur = 0;
+        const GAP = 10;
+        const fitHeight = ()=>{ const sl = slides[cur]; if(sl) slider.style.height = sl.offsetHeight + 'px'; };
+        const mark = (i, save)=>{
+          cur = i;
+          chips.forEach((c, k)=>{
+            const on = k === i;
+            c.style.background = on ? 'var(--accent)' : 'transparent';
+            c.style.color = on ? '#fff' : 'var(--text)';
+            c.style.borderColor = on ? 'var(--accent)' : 'var(--line)';
+          });
+          dots.forEach((d, k)=>{ d.style.width = k === i ? '16px' : '6px'; d.style.background = k === i ? 'var(--accent)' : 'var(--line)'; });
+          try{ chips[i].scrollIntoView({ inline:'center', block:'nearest' }); }catch(e){}
+          prevB.style.opacity = i === 0 ? '.4' : '1'; nextB.style.opacity = i === myOrganizations.length - 1 ? '.4' : '1';
+          if(save){ try{ localStorage.setItem('ps_org_slide', myOrganizations[i].id); }catch(e){} }
+          fitHeight();
+        };
+        let lockUntil = 0, syncT = 0;
+        const syncFromScroll = ()=>{ const i = Math.round(slider.scrollLeft / (slider.clientWidth + GAP)); if(i !== cur && i >= 0 && i < myOrganizations.length) mark(i, true); };
+        const go = (i, smooth)=>{
+          i = Math.max(0, Math.min(myOrganizations.length - 1, i));
+          lockUntil = smooth ? Date.now() + 700 : 0;   // 버튼·칩으로 넘기는 동안에는 중간 위치로 표시가 깜박이지 않게 한다
+          slider.scrollTo({ left: (slider.clientWidth + GAP) * i, behavior: smooth ? 'smooth' : 'auto' });
+          mark(i, true);
+          if(smooth){ clearTimeout(syncT); syncT = setTimeout(syncFromScroll, 750); }
+        };
+        myOrganizations.forEach((o, i)=>{
+          const c = document.createElement('button');
+          c.type = 'button'; c.textContent = (o.id === activeOrganizationId ? '● ' : '') + o.name;
+          c.style.cssText = 'flex:none; font-size:12px; padding:4px 10px; border-radius:14px; border:1px solid var(--line); cursor:pointer; white-space:nowrap; font-family:inherit; min-height:0; height:auto;';
+          c.addEventListener('click', ()=> go(i, true));
+          chipRow.appendChild(c); chips.push(c);
+          const d = document.createElement('span'); d.style.cssText = 'height:6px; width:6px; border-radius:3px; transition:width .15s;'; dotRow.appendChild(d); dots.push(d);
+        });
+        prevB.addEventListener('click', ()=> go(cur - 1, true));
+        nextB.addEventListener('click', ()=> go(cur + 1, true));
+        let raf = 0;
+        slider.addEventListener('scroll', ()=>{
+          if(raf) return;
+          raf = requestAnimationFrame(()=>{ raf = 0; if(Date.now() < lockUntil) return; syncFromScroll(); });
+        });
+        // 입력칸에 글자를 쓰는 동안에는 옆으로 넘어가지 않게 한다
+        slider.addEventListener('focusin', (e)=>{ if(e.target && /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) slider.style.overflowX = 'hidden'; });
+        slider.addEventListener('focusout', ()=>{ slider.style.overflowX = 'auto'; });
+        // 카드 안 내용(팀원 목록 불러오기·접기 등)으로 높이가 바뀌면 현재 카드에 맞춰 다시 맞춘다
+        try{ if(window.ResizeObserver){ const ro = new ResizeObserver(()=> fitHeight()); orgCarousel = { ro, slides }; } }catch(e){}
+        orgTarget = slider;
+        orgCarouselInit = ()=>{
+          let start = myOrganizations.findIndex(o => o.id === (function(){ try{ return localStorage.getItem('ps_org_slide'); }catch(e){ return null; } })());
+          if(start < 0) start = Math.max(0, myOrganizations.findIndex(o => o.id === activeOrganizationId));
+          requestAnimationFrame(()=>{ go(start, false); fitHeight(); });
+        };
+        orgCarouselSlides = slides;
+      }
       myOrganizations.forEach(org=>{
         const isSelectedOrg = (org.id === activeOrganizationId);
         const myRole = myRoleByOrg[org.id] || 'Member';
         const isManager = (myRole === 'Owner' || myRole === 'Admin');
 
         const orgBox = document.createElement('div');
-        orgBox.style.cssText = 'background:var(--panel-2); border:' + (isSelectedOrg ? '2px solid var(--accent)' : '1px solid var(--line)') + '; border-radius:6px; padding:10px 12px; margin-bottom:12px;';
+        orgBox.style.cssText = 'background:var(--panel-2); border:' + (isSelectedOrg ? '2px solid var(--accent)' : '1px solid var(--line)') + '; border-radius:6px; padding:10px 12px; margin-bottom:12px;' +
+          (orgTarget !== orgSection ? ' flex:0 0 100%; box-sizing:border-box; min-width:0; scroll-snap-align:start; margin-bottom:0;' : '');
         
         const headRow = document.createElement('div');
         headRow.style.cssText = 'display:flex; justify-content:space-between; align-items:center;';
@@ -9866,10 +9943,12 @@ document.addEventListener('click', function(e){
 
           orgBox.appendChild(inviteCard);
         }
-        orgSection.appendChild(orgBox);
+        orgTarget.appendChild(orgBox);
+        if(orgTarget !== orgSection){ orgCarouselSlides.push(orgBox); try{ if(orgCarousel && orgCarousel.ro) orgCarousel.ro.observe(orgBox); }catch(e){} }
       });
     }
     cloudSyncBody.appendChild(orgSection);
+    if(orgCarouselInit){ try{ orgCarouselInit(); }catch(e){} }
 
     // ---- 프로젝트 백업 및 동기화 ----
     const curProject = projects.find(p => p.id === currentProjectId);
