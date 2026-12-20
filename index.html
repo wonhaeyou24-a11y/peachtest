@@ -3939,7 +3939,7 @@ document.addEventListener('click', function(e){
   // 빌드 식별자 — service-worker.js 의 CACHE_NAME 과 함께 올린다. 진단로그의
   // "앱 시작" 항목에 찍혀서, 두 기기가 서로 다른 버전을 쓰고 있는지(=한쪽 PWA가
   // 옛 캐시를 물고 있는지) 바로 확인할 수 있다.
-  const PS_BUILD = 'v275';
+  const PS_BUILD = 'v276';
   try{ window.__PS_BUILD = PS_BUILD; }catch(e){}
   try{
     document.addEventListener('DOMContentLoaded', ()=>{
@@ -17428,6 +17428,10 @@ document.addEventListener('click', function(e){
       version: 3,
       name: currentSiteName() || '시설물',
       savedAt: new Date().toISOString(),
+      // v276: 피치샷 데스크로 불러올 때 같은 시설물·프로젝트로 알아보도록 번호를 같이 담는다 (이 앱의 불러오기는 이 값을 쓰지 않으므로 동작은 그대로)
+      siteId: currentSiteId || null,
+      projectId: (currentSiteObj() && currentSiteObj().projectId) || currentProjectId || null,
+      projectName: (function(){ const pid = (currentSiteObj() && currentSiteObj().projectId) || currentProjectId; const pr = projects.find(x => x.id === pid); return pr ? pr.name : null; })(),
       baseImageSrc, markers, nextNum,
       drawings, currentDrawingId,
       facility: workBackupFacilityInfo(currentSiteObj())   // v233: 종류·형식·제원·기준점·기존손상 등 시설물 정보 (v2 이전 파일엔 없음)
