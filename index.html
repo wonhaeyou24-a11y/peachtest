@@ -3939,7 +3939,7 @@ document.addEventListener('click', function(e){
   // 빌드 식별자 — service-worker.js 의 CACHE_NAME 과 함께 올린다. 진단로그의
   // "앱 시작" 항목에 찍혀서, 두 기기가 서로 다른 버전을 쓰고 있는지(=한쪽 PWA가
   // 옛 캐시를 물고 있는지) 바로 확인할 수 있다.
-  const PS_BUILD = 'v274';
+  const PS_BUILD = 'v275';
   try{ window.__PS_BUILD = PS_BUILD; }catch(e){}
   try{
     document.addEventListener('DOMContentLoaded', ()=>{
@@ -7931,7 +7931,30 @@ document.addEventListener('click', function(e){
     }
     // 로그인 정보가 없는데: 이 기기에서 로그인한 적이 있고 지금 인터넷이 없으면 그대로 쓰게 둔다
     if(psReadLastLogin() && !navigator.onLine){ hide(); return; }
+    // v275 임시: 서버가 사용량 제한(402) 등으로 요청을 거절·응답하지 않는 동안, 이 기기에서 로그인한 적이 있으면 그대로 쓰게 둔다.
+    // PS_TEMP_SERVER_BYPASS_UNTIL 이 지나면 이 예외는 저절로 사라진다(원래 로그인 동작으로 복귀).
+    if(psReadLastLogin() && navigator.onLine && Date.now() < PS_TEMP_SERVER_BYPASS_UNTIL){
+      const st = psServerProbe();
+      if(st === 'pending'){ show('checking'); return; }
+      if(st === 'refusing'){ hide(); return; }
+    }
     show(navigator.onLine ? 'login' : 'nonet');
+  }
+  // 서버가 거절(402 등 4xx/5xx)하거나 응답이 없으면 'refusing', 정상이면 'ok'. 결과는 30초 동안 기억한다.
+  const PS_TEMP_SERVER_BYPASS_UNTIL = Date.parse('2027-01-08T00:00:00+09:00');
+  let psProbe = { state: null, at: 0 };
+  function psServerProbe(){
+    if(psProbe.state && psProbe.state !== 'pending' && Date.now() - psProbe.at < 30000) return psProbe.state;
+    if(psProbe.state === 'pending') return 'pending';
+    if(!supabaseUrl || !supabaseAnonKey) return 'ok';
+    psProbe = { state: 'pending', at: Date.now() };
+    const ctl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
+    const tm = setTimeout(()=>{ try{ ctl && ctl.abort(); }catch(e){} }, 5000);
+    const done = (st)=>{ clearTimeout(tm); psProbe = { state: st, at: Date.now() }; try{ updateLoginGate(); }catch(e){} };
+    fetch(String(supabaseUrl).replace(/\/+$/, '') + '/auth/v1/settings', { headers: { apikey: supabaseAnonKey }, signal: ctl ? ctl.signal : undefined })
+      .then(r => done(r.ok ? 'ok' : 'refusing'))
+      .catch(() => done('refusing'));
+    return 'pending';
   }
   window.addEventListener('online', ()=>{
     if(!supabaseClient){ try{ initSupabaseClient(); }catch(e){} return; }
