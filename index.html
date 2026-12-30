@@ -2157,7 +2157,7 @@
   .nw-step{ display:flex; gap:6px; justify-content:center; margin-bottom:8px; }
   .nw-step button{ flex:1; max-width:90px; }
   .nw-actions{ display:flex; gap:8px; }
-  .nw-actions button{ flex:1; }
+  .nw-actions button{ flex:1; white-space:nowrap; padding:0 6px; }
   .nw-actions .nw-ok{ flex:2; background:var(--accent, #E5A83B); border-color:var(--accent, #E5A83B); color:#1a1a1a; }
   .nw-direct{ width:100%; box-sizing:border-box; font-size:22px; text-align:center; padding:10px; margin-bottom:8px; border-radius:10px; border:1px solid var(--line); background:var(--panel-2); color:var(--text); }
   .damage-copy-btn{ margin-left:6px; }
@@ -3941,7 +3941,7 @@ document.addEventListener('click', function(e){
   // 빌드 식별자 — service-worker.js 의 CACHE_NAME 과 함께 올린다. 진단로그의
   // "앱 시작" 항목에 찍혀서, 두 기기가 서로 다른 버전을 쓰고 있는지(=한쪽 PWA가
   // 옛 캐시를 물고 있는지) 바로 확인할 수 있다.
-  const PS_BUILD = 'v281';
+  const PS_BUILD = 'v282';
   try{ window.__PS_BUILD = PS_BUILD; }catch(e){}
   try{
     document.addEventListener('DOMContentLoaded', ()=>{
@@ -5627,6 +5627,8 @@ document.addEventListener('click', function(e){
     const addSite = (s)=>{
       if(!s) return;
       (s.markers || []).forEach(m => (m.photos || []).forEach(addPhoto));
+      // 전차(기존) 손상에 연결된 전차 사진도 같은 저장소에 있다 — 빼먹으면 정리할 때 지워진다 (휴지통으로 지운 기존손상 포함)
+      (s.existingDamages || []).forEach(d => ((d && d.photos) || []).forEach(addPhoto));
       // site.trash(이 시설물 안에서 개별 지점/사진 단위로 지워 휴지통에 있는 것)도
       // "아직 복원 가능한 상태"이므로 여기서 지우면 안 된다 — 정말로 주인 없는
       // blob만 고아로 판정해야 한다.
@@ -5641,7 +5643,10 @@ document.addEventListener('click', function(e){
     // 현재 화면에 열려있는 시설물의 markers는 site.markers가 아니라 전역 markers에
     // 있을 수 있어(작업 중 메모리 상태) 별도로도 한 번 더 반영한다.
     (deletedSites || []).forEach(entry => addSite(entry && entry.site));
-    if(currentSiteId){ (markers || []).forEach(addPhoto); }
+    if(currentSiteId){
+      (markers || []).forEach(m => ((m && m.photos) || []).forEach(addPhoto));
+      (existingDamages || []).forEach(d => ((d && d.photos) || []).forEach(addPhoto));
+    }
 
     let allPhotoKeys = [];
     try{ allPhotoKeys = await idbAllPhotoBlobKeys(); }catch(e){}
@@ -10958,8 +10963,11 @@ document.addEventListener('click', function(e){
           markerIdMap.add(m.id);
         }
 
-        if(isNaN(m.x) || isNaN(m.y)){
-          issues.push({ category:'Markers', severity:'medium', message:`조사점(${m.num || mIdx+1})의 좌표가 유효한 숫자가 아닙니다 (NaN).`, entityId: m.id, fixable:true });
+        // 지점 위치는 도면(xPct·yPct) 또는 지도(lat·lng) 중 하나만 있으면 정상
+        const onDrawing = Number.isFinite(m.xPct) && Number.isFinite(m.yPct);
+        const onMap = Number.isFinite(m.lat) && Number.isFinite(m.lng);
+        if(!onDrawing && !onMap){
+          issues.push({ category:'Markers', severity:'medium', message:`조사점(${m.num || mIdx+1})의 위치(도면·지도 좌표)가 없습니다.`, entityId: m.id, fixable:true });
         }
 
         // 4. Photos & Photo Blobs 무결성 검사
@@ -11071,6 +11079,21 @@ document.addEventListener('click', function(e){
   }
 
   async function exportAllProjectData(){
+    commitLiveToCurrentSite();
+    // 사진 원본은 별도 저장소에 있으므로 복사본에 채워서 담는다 (화면에서 쓰는 자료는 건드리지 않음)
+    await psProgress.start('전체 데이터 파일 만드는 중…', '사진 원본을 모으는 중');
+    let fullSites;
+    try{
+      fullSites = [];
+      for(const s of sites){
+        const copy = Object.assign({}, s);
+        copy.markers = JSON.parse(JSON.stringify(s.markers || []));
+        await hydratePhotoBlobs(copy.markers);
+        copy.markers.forEach(m => (m.photos || []).forEach(p => { if(p.src) delete p.blobExtracted; }));
+        if(s.existingDamages) copy.existingDamages = await backupExistingDamages(s.existingDamages);
+        fullSites.push(copy);
+      }
+    }catch(e){ console.error(e); psProgress.fail('전체 데이터 파일을 만들지 못했습니다.'); return; }
     const exportData = {
       format: 'PeachShot_Full_Export',
       exportVersion: 1,
@@ -11078,7 +11101,7 @@ document.addEventListener('click', function(e){
       exportedAt: new Date().toISOString(),
       activeOrganizationId: activeOrganizationId || null,
       projects: projects,
-      sites: sites,
+      sites: fullSites,
       standardDbVersion: typeof standardDbVersion !== 'undefined' ? standardDbVersion : 'STANDARD_DB_V1'
     };
 
@@ -11109,12 +11132,15 @@ document.addEventListener('click', function(e){
         projects.push(p);
       });
 
-      parsed.sites.forEach(s => {
+      for(const s of parsed.sites){
         if(existingSiteIds.has(s.id)){
           s.id = genId();
         }
+        // 파일에 담긴 사진은 이 기기 사진 저장소에 새로 저장되게 한다
+        (s.markers || []).forEach(m => (m.photos || []).forEach(p => { if(typeof p.src === 'string' && p.src.indexOf('data:') === 0) delete p.blobExtracted; }));
+        await restoreExistingDamagePhotos(s);
         sites.push(s);
-      });
+      }
 
       await saveState();
       renderProjectList();
@@ -15249,6 +15275,16 @@ document.addEventListener('click', function(e){
     }
   }
 
+  // 시점·종점이 모두 있으면 직선거리를 저장 직후에도 보여 준다. 2m 안쪽이면 같은 자리에서 두 번 찍은 것으로 보고 알린다.
+  function refSpanText(site){
+    const list = refPointsOf(site);
+    const s = list.find(r => r.role === 'start'), e = list.find(r => r.role === 'end');
+    if(!s || !e) return '';
+    const d = haversine(s.lat, s.lng, e.lat, e.lng);
+    return '\n시점~종점 직선거리 약 ' + d.toFixed(1) + 'm' +
+      (d < 2 ? '\n⚠ 시점과 종점이 거의 같은 위치입니다. 각각의 자리에서 다시 찍어주세요. (이대로는 위치가 계산되지 않습니다)' : '');
+  }
+
   async function finishRefCapture(){
     const c = refCapture;
     if(!c) return;
@@ -15266,7 +15302,7 @@ document.addEventListener('click', function(e){
     await persistRefPoints(site);
     fmRefStatus.style.whiteSpace = 'pre-line';
     fmRefStatus.textContent = '✅ ' + label + ' 저장됨 (±' + Math.round(rec.accuracy) + 'm, ' + refQualityText(rec.quality) + ')' +
-      (rec.quality === 'poor' ? '\n오차가 큽니다. 하늘이 트인 곳에서 다시 찍는 것을 권합니다.' : '');
+      (rec.quality === 'poor' ? '\n오차가 큽니다. 하늘이 트인 곳에서 다시 찍는 것을 권합니다.' : '') + refSpanText(site);
   }
 
   if(fmRefStart) fmRefStart.addEventListener('click', () => startRefCapture('start'));
@@ -15355,7 +15391,7 @@ document.addEventListener('click', function(e){
     await persistRefPoints(site);
     openFacilityModalForEdit(site); // 결과를 보여주고, 이어서 다음 기준점을 지정할 수 있게 창을 다시 연다
     fmRefStatus.style.whiteSpace = 'pre-line';
-    fmRefStatus.textContent = '🗺 ' + rec.label + ' 지도에서 지정됨 (눌러 찍은 오차 약 ±' + acc + 'm)\n※ 지도 자체의 위치 오차는 포함되지 않았습니다.';
+    fmRefStatus.textContent = '🗺 ' + rec.label + ' 지도에서 지정됨 (눌러 찍은 오차 약 ±' + acc + 'm)\n※ 지도 자체의 위치 오차는 포함되지 않았습니다.' + refSpanText(site);
   }
 
   if(mapStage) mapStage.addEventListener('click', (ev) => {
@@ -15480,11 +15516,19 @@ document.addEventListener('click', function(e){
     sites.push(site);
     await applyDamageMasterSnapshotIfNeeded(site);
     facilityModal.style.display = 'none';
+    closeListsForSurvey();   // 새 시설물은 조사 화면에서 이어 간다(더보기·시설물 목록이 다시 덮지 않게)
     updatePcExplorerDocking();
     loadSite(site);
     saveState();
     fileInput.click();
   });
+
+  function closeListsForSurvey(){
+    const siteModalEl = document.getElementById('siteModal');
+    if(!document.body.classList.contains('pc-explorer-docked')) siteModalEl.style.display = 'none';
+    moreReturnArmed = false;
+    if(moreModal.style.display !== 'none'){ moreModal.dataset.explicitClose = '1'; moreModal.style.display = 'none'; }
+  }
 
   btnResetImage.addEventListener('click', async ()=>{
     if(!currentSiteId){ btnNewSite.click(); return; }
@@ -15869,6 +15913,7 @@ document.addEventListener('click', function(e){
         if(currentSiteId === site.id){
           currentSiteId = null;
           baseImageSrc = null; markers = []; nextNum = 1; drawings = []; currentDrawingId = null;
+          trash = []; activityLog = []; trackLog = []; existingDamages = [];   // 지운 시설물의 휴지통·기록·기존손상이 화면에 남지 않게
           resetStageToEmpty();
           renderMarkers();
           renderDrawingTabs();
@@ -15995,7 +16040,9 @@ document.addEventListener('click', function(e){
     } else {
       currentSiteId = null;
       baseImageSrc = null; markers = []; nextNum = 1; trash = []; activityLog = []; trackLog = [];
+      drawings = []; currentDrawingId = null; existingDamages = [];
       resetStageToEmpty();
+      renderDrawingTabs();
       renderMarkers();
       renderLog();
       updateCounts();
@@ -16907,6 +16954,8 @@ document.addEventListener('click', function(e){
     switchMode('map');
     saveState();
     renderProjectHeader();
+    projectModal.style.display = 'none';
+    closeListsForSurvey();
     alert('현장조사를 시작합니다.\n지도에서 현재 위치를 눌러 첫 조사점을 만들어보세요.\n시설물 정보(종류·형식 등)는 "시설물 목록 → 정보 보완"에서 언제든 채울 수 있습니다.');
   });
 
@@ -17015,11 +17064,13 @@ document.addEventListener('click', function(e){
     };
     zip.file('project.json', JSON.stringify(manifest, null, 2));
     const folder = zip.folder('facilities');
-    psites.forEach((s, idx)=>{
+    for(let idx = 0; idx < psites.length; idx++){
+      const s = psites[idx];
       const payload = Object.assign({ type: 'point-shot-work' }, s);
+      if(s.existingDamages) payload.existingDamages = await backupExistingDamages(s.existingDamages);
       const safeName = (s.name || ('시설물' + (idx+1))).replace(/[\\/:*?"<>|]/g, '_');
       folder.file(String(idx+1).padStart(3,'0') + '_' + safeName + '.json', JSON.stringify(payload));
-    });
+    }
 
     let blob;
     try{ blob = await zip.generateAsync({ type: 'blob' }); }
@@ -17143,6 +17194,7 @@ document.addEventListener('click', function(e){
           standardDbVersion: standardDbVersion
         };
         const newSites = cloneSitesWithNewIds();
+        for(const s of newSites) await restoreExistingDamagePhotos(s);
         newSites.forEach(s => s.projectId = project.id);
         projects.push(project);
         sites.push(...newSites);
@@ -17156,6 +17208,7 @@ document.addEventListener('click', function(e){
         if(!(idx >= 0 && idx < projects.length)){ alert('취소되었습니다.'); return; }
         const target = projects[idx];
         const newSites = cloneSitesWithNewIds();
+        for(const s of newSites) await restoreExistingDamagePhotos(s);
         newSites.forEach(s => s.projectId = target.id);
         sites.push(...newSites);
         switchToProject(target.id);
@@ -17171,6 +17224,7 @@ document.addEventListener('click', function(e){
         if(!await psConfirm('"' + target.name + '" 프로젝트의 기존 시설물 ' + existingCount + '개가 모두 삭제되고,\n백업의 시설물 ' + restoredSites.length + '개로 교체됩니다.\n되돌릴 수 없습니다. 계속할까요?')) return;
         sites = sites.filter(s => s.projectId !== target.id);
         const newSites = cloneSitesWithNewIds();
+        for(const s of newSites) await restoreExistingDamagePhotos(s);
         newSites.forEach(s => s.projectId = target.id);
         sites.push(...newSites);
         if(currentProjectId === target.id) currentProjectId = null; // switchToProject의 '이미 같은 프로젝트' 가드를 피해 강제로 새로고침
@@ -17450,6 +17504,29 @@ document.addEventListener('click', function(e){
     return out;
   }
 
+  // 전차(기존) 손상의 사진은 지점 사진과 따로 저장돼 있다 — 백업 파일에는 복사본에 원본을 담고, 불러올 때 다시 기기 사진 저장소로 옮긴다
+  async function backupExistingDamages(list){
+    const copy = JSON.parse(JSON.stringify(list || []));
+    for(const d of copy){
+      for(const p of ((d && d.photos) || [])){
+        const ref = p && (p.photoRef || p.id);
+        if(!ref || p.src) continue;
+        try{ const rec = await idbGetPhotoBlob(ref); if(rec && rec.blob) p.src = await blobToDataUrl(rec.blob); }catch(e){ console.warn('전차 사진 백업 담기 실패', ref, e); }
+      }
+    }
+    return copy;
+  }
+  async function restoreExistingDamagePhotos(site){
+    for(const d of ((site && site.existingDamages) || [])){
+      for(const p of ((d && d.photos) || [])){
+        const ref = p && (p.photoRef || p.id);
+        if(!ref || typeof p.src !== 'string' || p.src.indexOf('data:') !== 0) continue;
+        const blob = dataUrlToBlob(p.src);
+        try{ if(blob && await idbPutPhotoBlob(ref, blob, blob.type)) delete p.src; }catch(e){ console.warn('전차 사진 복원 실패', ref, e); }
+      }
+    }
+  }
+
   btnSaveWork.addEventListener('click', async ()=>{
     // v271: 더보기는 그대로 두고 그 위에 진행창·안내창을 띄운다(닫았다 다시 여는 깜박임이 없다)
     if(!baseImageSrc){ alert('백업할 현재 시설물 작업이 없습니다.'); reopenMoreMenu(); return; }
@@ -17472,6 +17549,7 @@ document.addEventListener('click', function(e){
       drawings, currentDrawingId,
       facility: workBackupFacilityInfo(currentSiteObj())   // v233: 종류·형식·제원·기준점·기존손상 등 시설물 정보 (v2 이전 파일엔 없음)
     };
+    if(payload.facility.existingDamages) payload.facility.existingDamages = await backupExistingDamages(payload.facility.existingDamages);
     const blob = new Blob([JSON.stringify(payload)], { type:'application/json' });
     const now = new Date();
     const stamp = now.getFullYear() + pad2(now.getMonth()+1) + pad2(now.getDate()) + '_' + pad2(now.getHours()) + pad2(now.getMinutes());
@@ -17492,6 +17570,7 @@ document.addEventListener('click', function(e){
     auditModal.style.display = 'none';
     const m = markers.find(x=>x.id===markerId);
     if(!m) return;
+    closeListsForSurvey();   // 지점으로 가서 작업하므로 더보기가 지점 화면을 덮지 않게
     if(m.xPct != null && currentMode !== 'image') switchMode('image');
     if(m.lat != null && currentMode !== 'map') switchMode('map');
     if(m.photos && m.photos.length > 0){ openPreview(markerId); } else { openCapture(markerId); }
@@ -17507,7 +17586,7 @@ document.addEventListener('click', function(e){
       const photos = m.photos || [];
       if(photos.length === 0){ noPhoto.push(m); return; }
       // "미입력"은 지점 단위로 센다(추가 사진은 손상기록이 없는 것이 정상). v122: 빈 손상 기록(v118)만 있으면 미입력, 부위만 골랐으면 상태양호로 입력된 것.
-      if(!photos.some(p => (p.damages || []).some(d => d && (d.damageType || d.component)))) noDamageInfo.push({ m });
+      if(!photos.some(p => (p.damages || []).some(d => d && (d.damageType || d.component || d.damageOrigin === 'SCENIC')))) noDamageInfo.push({ m });
       photos.forEach((p, idx)=>{
         if(p.quality && p.quality.warnings && p.quality.warnings.length){
           qualityIssues.push({ m, idx, warnings: p.quality.warnings });
@@ -18294,7 +18373,7 @@ document.addEventListener('click', function(e){
 
   edDelete.addEventListener('click', async ()=>{
     if(!editingExistingDamageId) return;
-    if(!await psConfirm('이 기존손상 기록을 삭제할까요? (목록에서만 사라지며, 필요하면 관리자가 복구할 수 있도록 원본은 보관됩니다)')) return;
+    if(!await psConfirm('이 기존손상 기록을 삭제할까요? (휴지통에서 복원할 수 있습니다)')) return;
     const d = existingDamages.find(x => x.id === editingExistingDamageId);
     if(d){
       d.isDeleted = true;
@@ -18985,16 +19064,19 @@ document.addEventListener('click', function(e){
     for(let i = 0; i < targets.length; i++){
       const ed = targets[i];
       priorProgress((label || '전차 사진') + ' 연결 중… ' + (i + 1) + ' / ' + targets.length);
-      if((ed.photos || []).some(p => p && p.prior && p.name === ed.priorPhotoFile)){ out.already++; continue; }
+      // 연결 기록은 있는데 이 기기에 사진 파일이 없으면(지워진 경우) ZIP 에서 같은 자리에 다시 채운다
+      const linked = (ed.photos || []).find(p => p && p.prior && p.name === ed.priorPhotoFile);
+      if(linked && await priorHasLocalPhoto(linked)){ out.already++; continue; }
       const entry = findEntry(ed.priorPhotoFile);
       if(!entry){ out.missing++; continue; }
       try{
         const blob = await priorResizeToBlob(await entry.async('blob'));
         if(!blob || !blob.size) throw new Error('이미지 변환 실패');
-        const id = genId() + String(i);
+        const id = (linked && (linked.photoRef || linked.id)) || (genId() + String(i));
         await idbPutPhotoBlob(id, blob, 'image/jpeg');
         if(!Array.isArray(ed.photos)) ed.photos = [];
-        ed.photos.push({ id, photoRef: id, prior: true, name: ed.priorPhotoFile, mimeType: 'image/jpeg', blobSize: blob.size, createdAt: now });
+        if(linked) linked.blobSize = blob.size;
+        else ed.photos.push({ id, photoRef: id, prior: true, name: ed.priorPhotoFile, mimeType: 'image/jpeg', blobSize: blob.size, createdAt: now });
         ed.updatedAt = now;
         out.added++;
       }catch(e){
@@ -19766,6 +19848,7 @@ document.addEventListener('click', function(e){
       priorPendingLink = { edId: ed.id };
       priorShowBanner();
       priorCloseSurvey();
+      closeListsForSurvey();   // 조사를 시작했으므로 더보기가 다시 덮지 않게
     });
   }
   // 현장용 저장: 이 시설물의 전차 사진 중 이 기기에 없는 것을 미리 받아 둔다(오프라인 대비)
@@ -20238,7 +20321,7 @@ document.addEventListener('click', function(e){
       return;
     }
     const reader = new FileReader();
-    reader.onload = ()=>{
+    reader.onload = async ()=>{
       try{
         const data = JSON.parse(reader.result);
         if(!data || data.type !== 'point-shot-work' || !data.baseImageSrc){
@@ -20268,6 +20351,7 @@ document.addEventListener('click', function(e){
         site.markers.forEach(m=>{
           (m.photos||[]).forEach(p=>{ if(p.photoRef && p.src) delete p.photoRef; if(p.src && typeof p.src==='string' && p.src.startsWith('data:')) delete p.blobExtracted; });
         });
+        await restoreExistingDamagePhotos(site);
         sites.push(site);
         loadSite(site);
         saveState();
@@ -22217,7 +22301,7 @@ document.addEventListener('click', function(e){
     if(photos.length === 0) return 'status-danger';
     const allDamages = [];
     photos.forEach(p => (p.damages || []).forEach(d => allDamages.push(d)));
-    if(allDamages.length === 0 || allDamages.every(d => !d.damageType && !d.component)) return 'status-warn';   // v122: 부위만 있으면 상태양호
+    if(allDamages.length === 0 || allDamages.every(d => !d.damageType && !d.component && d.damageOrigin !== 'SCENIC')) return 'status-warn';   // v122: 부위만 있으면 상태양호
     return 'status-ok';
   }
 
@@ -22320,7 +22404,7 @@ document.addEventListener('click', function(e){
         });
         const label = document.createElement('span');
         label.className = 'worklist-row-label';
-        label.textContent = (m ? '#' + m.num + ' · ' : '(삭제된 지점) · ') + (d ? (d.damageType || (d.component ? '상태양호' : '(손상명 없음)')) : '(삭제된 항목)');
+        label.textContent = (m ? '#' + m.num + ' · ' : '(삭제된 지점) · ') + (d ? (d.damageOrigin === 'SCENIC' ? '전경 사진' : (d.damageType || (d.component ? '상태양호' : '(손상명 없음)'))) : '(삭제된 항목)');
         row.appendChild(cb);
         row.appendChild(label);
         if(m){
@@ -22388,7 +22472,7 @@ document.addEventListener('click', function(e){
 
       const tdType = document.createElement('td');
       const _pe2 = priorPendingEd(m);
-      tdType.textContent = allDamages.map(d=>d.damageType).filter(Boolean).join(', ') || (_pe2 ? ('전차 ' + (_pe2.damageName || '손상') + ' · 확인 전') : (photos.length ? '손상 미입력' : '미촬영'));
+      tdType.textContent = allDamages.map(d=> d.damageOrigin === 'SCENIC' ? '전경 사진' : d.damageType).filter(Boolean).join(', ') || (_pe2 ? ('전차 ' + (_pe2.damageName || '손상') + ' · 확인 전') : (photos.length ? '손상 미입력' : '미촬영'));
       tr.appendChild(tdType);
 
       const tdPos = document.createElement('td');
@@ -22474,8 +22558,10 @@ document.addEventListener('click', function(e){
     const origin = pe ? '전차' : !rep ? '-' : rep.damageOrigin === 'NEW' ? '신규' : rep.damageOrigin === 'EXISTING' ? '기존' : rep.damageOrigin === 'SCENIC' ? '전경' : '-';
     addRow('구분', origin);
     addRow('부위', (pe ? (priorPartOf(pe) || pe.component) : (rep && rep.component)) || '미입력', (rep && rep.component) || pe ? '' : 'tc-warn');
+    const scenicRep = !!rep && rep.damageOrigin === 'SCENIC';
     let typeTxt;
-    if(rep && rep.damageType === '기타') typeTxt = (rep.damageDetail && String(rep.damageDetail).trim()) || '직접입력';
+    if(scenicRep) typeTxt = '전경 사진';
+    else if(rep && rep.damageType === '기타') typeTxt = (rep.damageDetail && String(rep.damageDetail).trim()) || '직접입력';
     else if(rep && rep.damageType) typeTxt = rep.damageType;
     else if(rep && rep.component) typeTxt = '상태양호';
     else if(pe) typeTxt = '전차 ' + (pe.damageName || '손상') + ' · 확인 전';
@@ -22483,7 +22569,7 @@ document.addEventListener('click', function(e){
     if(dmgs.length > 1) typeTxt += ' 외 ' + (dmgs.length - 1) + '건';
     addRow('손상', typeTxt, 'tc-b' + (!rep && !pe ? ' tc-warn' : ''));
     const meas = rep && rep.measurement ? String(rep.measurement) : '';
-    addRow('규모', meas || (rep ? '입력 필요' : '-'), rep && !meas ? 'tc-warn' : '');
+    addRow('규모', meas || (rep && !scenicRep ? '입력 필요' : '-'), rep && !scenicRep && !meas ? 'tc-warn' : '');
     item.appendChild(tx);
 
     const rt = document.createElement('div');
@@ -22554,7 +22640,7 @@ document.addEventListener('click', function(e){
     const typeEl = document.createElement('span');
     typeEl.className = 'lim-type';
     // 손상명을 "직접입력"으로 고른 손상(저장값 '기타')은 "기타" 대신 직접 적은 이름을 보여 준다 (아직 안 적었으면 "직접입력")
-    typeEl.textContent = (rep && rep.damageType === '기타')
+    typeEl.textContent = isScenic ? '전경 사진' : (rep && rep.damageType === '기타')
       ? ((rep.damageDetail && String(rep.damageDetail).trim()) || '직접입력')
       : ((rep && rep.damageType) || (_pe ? ('전차 ' + (_pe.damageName || '손상') + ' · 확인 전') : (photos.length ? '손상 미입력' : '미촬영')));
     if(rep && rep.masterRequest === true){ typeEl.textContent += ' 📮'; typeEl.title = '데스크 손상마스터에 반영 요청 중'; }   // v198
@@ -22702,6 +22788,7 @@ document.addEventListener('click', function(e){
     if(currentSiteId === site.id){
       currentSiteId = null;
       baseImageSrc = null; markers = []; nextNum = 1; drawings = []; currentDrawingId = null;
+      trash = []; activityLog = []; trackLog = []; existingDamages = [];   // 지운 시설물의 휴지통·기록·기존손상이 화면에 남지 않게
       resetStageToEmpty();
       renderMarkers();
       renderDrawingTabs();
@@ -22918,7 +23005,7 @@ document.addEventListener('click', function(e){
     copyBtn.title = '이 지점 내용 복사';
     copyBtn.addEventListener('click', (e)=>{
       e.stopPropagation();
-      const text = '#' + m.num + '\n' + formatDamageLinesForCopy(allDamages, hasPhoto).join('\n');
+      const text = '#' + m.num + '\n' + formatDamageLinesForCopy(allDamages, hasPhoto, m).join('\n');
       navigator.clipboard.writeText(text).then(()=>{
         copyBtn.textContent = '✅';
         setTimeout(()=>{ copyBtn.textContent = '📋'; }, 1000);
@@ -22987,7 +23074,7 @@ document.addEventListener('click', function(e){
     }
     return allDamages.map(d=>{
       const origin = d.damageOrigin === 'NEW' ? '신규' : d.damageOrigin === 'EXISTING' ? '기존' : d.damageOrigin === 'SCENIC' ? '전경' : '-';
-      const type = d.damageType || (d.component ? '상태양호' : '(손상명 없음)');   // v120: 부위만 있고 손상명이 없으면 상태양호
+      const type = d.damageOrigin === 'SCENIC' ? '전경 사진' : (d.damageType || (d.component ? '상태양호' : '(손상명 없음)'));   // v120: 부위만 있고 손상명이 없으면 상태양호
       const comp = d.component ? ' (' + d.component + ')' : '';
       const meas = d.measurement ? ', ' + d.measurement : '';
       return origin + ' · ' + (d.section || '-') + ' · ' + type + comp + meas;
@@ -24110,7 +24197,7 @@ document.addEventListener('click', function(e){
                 if(hasContent && !(await psConfirm('전경 사진으로 바꾸면 이 기록의 손상명·규모·원인·기존손상 연결이 지워집니다. 바꿀까요?'))) return;
                 d.damageOrigin = 'SCENIC';
                 d.existingDamageId = null; d.damageType = ''; d.damageDetail = ''; d.measurement = ''; d.cause = ''; d.failureFactor = ''; d.evaluation = '';
-                d.repairMethod = ''; d.reinforcementMethod = ''; d.changeStatus = '';
+                d.repairMethod = ''; d.reinforcementMethod = ''; d.changeStatus = ''; d.standardReference = '';
                 d.component = (scenicParts(site).includes(d.component) ? d.component : '');   // 부위 칩은 전경 부위 목록에서 다시 고른다
               } else if(val === 'NEW'){
                 d.damageOrigin = 'NEW'; d.existingDamageId = null;
@@ -25769,7 +25856,7 @@ document.addEventListener('click', function(e){
               psProgress.set(Math.min(85, photoDone / Math.max(1, totalPhotos) * 85), '사진 ' + photoDone + ' / ' + totalPhotos + '장 담는 중 · ' + st.name + (parts.length > 1 ? ' (파일 ' + (pi+1) + '/' + parts.length + ')' : ''));
               noteText += '사진 ' + (idx+1) + '\n';
               (ph.damages || []).forEach((d, dIdx)=>{
-                noteText += '  [손상 ' + (dIdx+1) + '] ' + (d.damageType || '(종류 미지정)') + (d.damageDetail ? ' - ' + d.damageDetail : '') + '\n';
+                noteText += '  [손상 ' + (dIdx+1) + '] ' + (d.damageOrigin === 'SCENIC' ? '전경 사진' : (d.damageType || '(종류 미지정)')) + (d.damageDetail ? ' - ' + d.damageDetail : '') + '\n';
                 if(d.component) noteText += '    구성요소 : ' + d.component + '\n';
                 if(d.measurement) noteText += '    손상규모 : ' + d.measurement + '\n';
                 if(d.cause) noteText += '    손상원인 : ' + d.cause + '\n';
@@ -25779,7 +25866,7 @@ document.addEventListener('click', function(e){
                 if(d.reinforcementMethod) noteText += '    보강공법 : ' + d.reinforcementMethod + '\n';
                 if(d.urgency) noteText += '    긴급도 : ' + d.urgency + '\n';
                 if(d.investigatorComment) noteText += '    조사자의견 : ' + d.investigatorComment + '\n';
-                if(d.standardReference) noteText += '    근거 : ' + d.standardReference + '\n';
+                if(d.standardReference && d.damageOrigin !== 'SCENIC') noteText += '    근거 : ' + d.standardReference + '\n';
               });
               noteText += '  비고 : ' + (ph.note && ph.note.trim() ? ph.note : '(작성된 내용 없음)') + '\n\n';
               if(photoDone % 10 === 0) await psProgress.nextPaint(); // 화면이 멈춘 것처럼 보이지 않게 가끔 숨 쉬기
@@ -25854,7 +25941,7 @@ document.addEventListener('click', function(e){
           else { noteText += '(사진 ' + (idx+1) + ' 원본 파일을 이 기기에서 찾지 못했습니다)\n'; }
           noteText += '사진 ' + (idx+1) + '\n';
           (p.damages||[]).forEach((d, dIdx)=>{
-            noteText += '  [손상 ' + (dIdx+1) + '] ' + (d.damageType || '(종류 미지정)') + (d.damageDetail ? ' - '+d.damageDetail : '') + '\n';
+            noteText += '  [손상 ' + (dIdx+1) + '] ' + (d.damageOrigin === 'SCENIC' ? '전경 사진' : (d.damageType || '(종류 미지정)')) + (d.damageDetail ? ' - '+d.damageDetail : '') + '\n';
             if(d.component) noteText += '    구성요소 : ' + d.component + '\n';
             if(d.measurement) noteText += '    손상규모 : ' + d.measurement + '\n';
             if(d.cause) noteText += '    손상원인 : ' + d.cause + '\n';
@@ -25864,7 +25951,7 @@ document.addEventListener('click', function(e){
             if(d.reinforcementMethod) noteText += '    보강공법 : ' + d.reinforcementMethod + '\n';
             if(d.urgency) noteText += '    긴급도 : ' + d.urgency + '\n';
             if(d.investigatorComment) noteText += '    조사자의견 : ' + d.investigatorComment + '\n';
-            if(d.standardReference) noteText += '    근거 : ' + d.standardReference + '\n';
+            if(d.standardReference && d.damageOrigin !== 'SCENIC') noteText += '    근거 : ' + d.standardReference + '\n';
           });
           noteText += '  비고 : ' + (p.note && p.note.trim() ? p.note : '(작성된 내용 없음)') + '\n\n';
         }
@@ -26108,7 +26195,7 @@ document.addEventListener('click', function(e){
           (p.damages||[]).forEach((d, dIdx)=>{
             const originLabel = d.damageOrigin === 'EXISTING' ? '기존손상' : (d.damageOrigin === 'NEW' ? '신규손상' : (d.damageOrigin === 'SCENIC' ? '전경' : null));
             cellChildren.push(new Paragraph({ children:[
-              new TextRun({ text:'[손상 '+(dIdx+1)+'] '+(d.damageType||'(종류 미지정)')+(d.damageDetail?' - '+d.damageDetail:''), bold:true, size:18 })
+              new TextRun({ text:'[손상 '+(dIdx+1)+'] '+(d.damageOrigin === 'SCENIC' ? '전경 사진' : (d.damageType||'(종류 미지정)'))+(d.damageDetail?' - '+d.damageDetail:''), bold:true, size:18 })
             ]}));
             if(originLabel){
               let originText = '구분: ' + originLabel;
@@ -26126,7 +26213,7 @@ document.addEventListener('click', function(e){
             if(d.reinforcementMethod) cellChildren.push(new Paragraph({ children:[ new TextRun({text:'보강공법: ',bold:true,size:16}), new TextRun({text:d.reinforcementMethod,size:16}) ]}));
             if(d.urgency) cellChildren.push(new Paragraph({ children:[ new TextRun({text:'긴급도: ',bold:true,size:16}), new TextRun({text:d.urgency,size:16}) ]}));
             if(d.investigatorComment) cellChildren.push(new Paragraph({ children:[ new TextRun({text:'조사자의견: ',bold:true,size:16}), new TextRun({text:d.investigatorComment,size:16}) ]}));
-            if(d.standardReference) cellChildren.push(new Paragraph({ children:[ new TextRun({text:'근거: ',bold:true,size:16,italics:true}), new TextRun({text:d.standardReference,size:16,italics:true}) ]}));
+            if(d.standardReference && d.damageOrigin !== 'SCENIC') cellChildren.push(new Paragraph({ children:[ new TextRun({text:'근거: ',bold:true,size:16,italics:true}), new TextRun({text:d.standardReference,size:16,italics:true}) ]}));
           });
           cellChildren.push(new Paragraph({
             children: [
@@ -26285,12 +26372,13 @@ document.addEventListener('click', function(e){
           } else {
             cellKids.push(new Paragraph({ alignment: AlignmentType.CENTER, children:[ new TextRun({ text:'(사진 없음)', italics:true, size:14, color:'999999' }) ], spacing:{ after:60 } }));
           }
-          const nameText = d.component ? (d.damageType || '상태양호') + ' (' + d.component + ')' : (d.damageType || '(손상명 없음)');   // v120: 부위만 있으면 상태양호
+          const scenic = d.damageOrigin === 'SCENIC';   // 전경 사진은 손상이 아니다 — 원인·대책을 붙이지 않는다
+          const nameText = scenic ? '전경' + (d.component ? ' (' + d.component + ')' : '') : d.component ? (d.damageType || '상태양호') + ' (' + d.component + ')' : (d.damageType || '(손상명 없음)');   // v120: 부위만 있으면 상태양호
           const statusText = d.measurement ? nameText + ', ' + d.measurement : nameText;
           cellKids.push(new Table({ ...fixedTableOpts([700, 2813, 800]), rows:[
             new TableRow({ children:[ labelCell('현황'), textCell(statusText), numCell(seq) ] }),
-            new TableRow({ children:[ labelCell('원인'), textCell(d.cause, 2) ] }),
-            new TableRow({ children:[ labelCell('대책'), textCell(d.repairMethod || '주의관찰', 2) ] })
+            new TableRow({ children:[ labelCell('원인'), textCell(scenic ? '' : d.cause, 2) ] }),
+            new TableRow({ children:[ labelCell('대책'), textCell(scenic ? '' : (d.repairMethod || '주의관찰'), 2) ] })
           ]}));
           cells.push(new TableCell({ width:dxa(4513), margins:{top:100,bottom:140,left:100,right:100}, children: cellKids }));
           seq++;
@@ -26411,13 +26499,14 @@ document.addEventListener('click', function(e){
           });
         } else {
           dmgs.forEach(d=>{
-            const nm = d.damageType || d.damageName || '(종류 미지정)';
+            const scenic = d.damageOrigin === 'SCENIC';
+            const nm = scenic ? '전경' : (d.damageType || d.damageName || '(종류 미지정)');
             const comp = d.component ? ' (' + d.component + ')' : '';
             const meas = d.measurement ? ', ' + d.measurement : '';
             entries.push({
               photoSrc: p.src, pending: p.pendingCloudDownload,
               section: (d.section && d.section.trim()) || '구간 미지정',
-              statusText: nm + comp + meas, cause: d.cause, repairMethod: d.repairMethod
+              statusText: nm + comp + meas, cause: scenic ? '' : d.cause, repairMethod: scenic ? '-' : d.repairMethod
             });
           });
         }
