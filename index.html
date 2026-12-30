@@ -879,6 +879,7 @@
     box-shadow: 0 0 0 2px rgba(242,169,59,0.28), 0 2px 6px rgba(0,0,0,0.4);
     cursor:pointer;
     z-index: 5;
+    user-select:none; -webkit-user-select:none; -webkit-touch-callout:none;
   }
   .marker::after{
     content:'';
@@ -3940,7 +3941,7 @@ document.addEventListener('click', function(e){
   // 빌드 식별자 — service-worker.js 의 CACHE_NAME 과 함께 올린다. 진단로그의
   // "앱 시작" 항목에 찍혀서, 두 기기가 서로 다른 버전을 쓰고 있는지(=한쪽 PWA가
   // 옛 캐시를 물고 있는지) 바로 확인할 수 있다.
-  const PS_BUILD = 'v278';
+  const PS_BUILD = 'v279';
   try{ window.__PS_BUILD = PS_BUILD; }catch(e){}
   try{
     document.addEventListener('DOMContentLoaded', ()=>{
@@ -20421,8 +20422,48 @@ document.addEventListener('click', function(e){
 
   let singleDownAt = 0;
   let pinDrag = null;   // 미리 찍은 전차 지점을 끌고 있는 중: {id, el, fromX, fromY, x, y, moved}
+  // 번호 길게 누르기: 같은 자리에 다른 손상(새 지점)을 추가한다. 짧게 누르면 종전처럼 그 지점이 열린다.
+  let longPressTimer = null;
+  function cancelLongPress(){ if(longPressTimer){ clearTimeout(longPressTimer); longPressTimer = null; } }
+  // 새 번호를 놓을 자리: 눈금이 있는 도면은 눈금 축의 수직 방향(위치 m 가 같게), 없으면 아래쪽. 다른 번호와 겹치면 반대쪽·더 먼 쪽을 고른다.
+  function sameSpotPosition(src){
+    const dr = currentDrawingObj();
+    let ux = 0, uy = 1;
+    if(dr && calibUsable(dr.calib)){
+      const vx = (dr.calib.p2.x - dr.calib.p1.x) * frameW, vy = (dr.calib.p2.y - dr.calib.p1.y) * frameH, len = Math.hypot(vx, vy);
+      if(len > 0){ ux = -vy / len; uy = vx / len; if(uy < 0){ ux = -ux; uy = -uy; } }
+    }
+    const gap = 24 / (zScale || 1);
+    const others = markers.filter(x => x.xPct != null && x.drawingId === src.drawingId);
+    let spare = null;
+    for(const k of [1, -1, 2, -2, 3, -3, 4, -4]){
+      const x = src.xPct + ux * gap * k / frameW * 100, y = src.yPct + uy * gap * k / frameH * 100;
+      if(x < 0 || x > 100 || y < 0 || y > 100) continue;
+      const pos = { xPct: x, yPct: y };
+      if(!spare) spare = pos;
+      if(others.every(o => Math.hypot((o.xPct - x) / 100 * frameW, (o.yPct - y) / 100 * frameH) >= gap * 0.9)) return pos;
+    }
+    return spare || { xPct: src.xPct, yPct: src.yPct };
+  }
+  function addSameSpotPoint(srcId){
+    psConfirm('이 자리에 다른 손상을 추가할까요?\n(지점 번호가 새로 생기고 바로 촬영합니다)').then(ok=>{
+      const src = ok && markers.find(x => x.id === srcId);
+      if(!src || !frameW || !frameH) return;
+      const create = ()=>{
+        const coords = Object.assign(sameSpotPosition(src), { drawingId: src.drawingId });
+        if(src.section) coords.section = src.section;
+        const nm = newMarkerBase(coords);
+        lastPointAction = { type:'create', markerId: nm.id };
+        commitNewMarker(nm);
+      };
+      if(needsReopenConfirm()) askReopenThen(create); else create();
+    });
+  }
+  stage.addEventListener('contextmenu', (e)=>{ if(e.target && e.target.closest && e.target.closest('.marker')) e.preventDefault(); });
+
   stage.addEventListener('pointerdown', (e)=>{
     if(!baseImageSrc) return;
+    cancelLongPress();
     // setPointerCapture 가 드물게 InvalidStateError 로 throw 되면(합성 이벤트,
     // 특이 포인터 상태 등) 이 핸들러가 그 줄에서 중단돼 panStart 가 안 잡히고,
     // 그 결과 마우스로 끌어도 pan 이 안 되고 놓는 순간 지점이 찍혔다.
@@ -20439,6 +20480,15 @@ document.addEventListener('click', function(e){
       if(_pinEl && !movingMarkerId && !calibMode && !priorPlaceMode){
         const _pm = markers.find(x => x.id === _pinEl.dataset.id);
         if(_pm && priorPendingEd(_pm) && _pm.xPct != null) pinDrag = { id: _pm.id, el: _pinEl, fromX: _pm.xPct, fromY: _pm.yPct, x: _pm.xPct, y: _pm.yPct, moved: false };
+        if(_pm && !pinDrag && _pm.xPct != null && (_pm.photos || []).length && !document.body.classList.contains('viewer-mode')){
+          longPressTimer = setTimeout(()=>{
+            longPressTimer = null;
+            if(activePointers.size !== 1 || singleMoved || hadMultiTouch) return;
+            singleMoved = true; panStart = null;   // 손을 뗄 때 탭으로 처리하거나 도면이 끌리지 않게
+            try{ if(navigator.vibrate) navigator.vibrate(30); }catch(err){}
+            addSameSpotPoint(_pm.id);
+          }, 600);
+        }
       }
     } else if(activePointers.size === 2){
       panStart = null; // pinch 중에는 1손가락 pan 계산과 섞이지 않게 끈다
@@ -20467,7 +20517,7 @@ document.addEventListener('click', function(e){
     } else if(activePointers.size === 1 && panStart){
       const dx = e.clientX - panStart.x, dy = e.clientY - panStart.y;
       // 예전 10px는 확대 상태에서 미세 이동(pan)을 탭(마킹)으로 오인하기 쉬웠다 → 5px.
-      if(Math.abs(dx) > 5 || Math.abs(dy) > 5) singleMoved = true;
+      if(Math.abs(dx) > 5 || Math.abs(dy) > 5){ singleMoved = true; cancelLongPress(); }
       if(singleMoved){
         zTx = panStart.tx + dx;
         zTy = panStart.ty + dy;
@@ -20480,6 +20530,7 @@ document.addEventListener('click', function(e){
   });
 
   function endPointer(e){
+    cancelLongPress();
     const wasSingle = activePointers.size === 1;
     const wasPinching = activePointers.size >= 2;
     activePointers.delete(e.pointerId);
