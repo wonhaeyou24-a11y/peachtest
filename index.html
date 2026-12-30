@@ -11915,6 +11915,11 @@ document.addEventListener('click', function(e){
   // ================================================================
   const DAMAGE_INVENTORY_COLUMNS = ['구분','구간','부위별','위치','손상명','조사지점','기존규모','현재규모','증감치수','증감률','증감상세','증감여부','원인','보수방안','비고'];
 
+  // 위치 값에 숫자만 있으면 단위(m)를 붙여 표기를 맞춘다 (저장된 값은 그대로, 내보낼 때만)
+  function exportPositionText(v){
+    const t = String(v == null ? '' : v).trim();
+    return (/\d/.test(t) && /^[\d.~\-;,\s]+$/.test(t)) ? t + 'm' : t;
+  }
   function buildDamageInventory(site){
     if(!site) return [];
     const rows = [];
@@ -11934,7 +11939,7 @@ document.addEventListener('click', function(e){
       const links = linkedByEd[ed.id] || [];
       if(links.length === 0){
         rows.push({
-          '구분':'기존(미조사)', '구간': edSectionOf(ed), '부위별': edPartOf(ed), '위치': ed.drawingPosition || '',
+          '구분':'기존(미조사)', '구간': edSectionOf(ed), '부위별': edPartOf(ed), '위치': exportPositionText(ed.drawingPosition),
           '손상명': ed.damageName || '', '조사지점':'',
           '기존규모': ed.measurement || '', '현재규모':'',
           '증감치수':'', '증감률':'', '증감상세':'', '증감여부': ed.status || '미조사',
@@ -11953,7 +11958,7 @@ document.addEventListener('click', function(e){
             ? (detailedCmp.some(r => r.delta > 0) ? '증가' : detailedCmp.some(r => r.delta < 0) ? '감소' : (detailedCmp.every(r => r.delta === 0) ? '동일' : '미확인'))
             : (cmp.unavailable ? '미확인' : (cmp.delta > 0 ? '증가' : cmp.delta < 0 ? '감소' : '동일'));
           rows.push({
-            '구분':'기존', '구간': d.section || edSectionOf(ed) || m.section || '', '부위별': d.part || edPartOf(ed) || d.component || '', '위치': d.drawingPosition || ed.drawingPosition || markerStationText(m, site),
+            '구분':'기존', '구간': d.section || edSectionOf(ed) || m.section || '', '부위별': d.part || edPartOf(ed) || d.component || '', '위치': exportPositionText(d.drawingPosition || ed.drawingPosition || markerStationText(m, site)),
             '손상명': ed.damageName || d.damageType || '', '조사지점': '지점 ' + m.num,
             '기존규모': ed.measurement || '', '현재규모': d.measurement || '',
             '증감치수': cmp.unavailable ? '' : (cmp.delta > 0 ? '+' : '') + cmp.delta.toFixed(2),
@@ -11977,7 +11982,7 @@ document.addEventListener('click', function(e){
           rows.push({
             // 화면의 "부위" 선택값은 d.component 에 저장되고 d.part 는 따로라서, 예전엔 신규손상의 부위별이 늘 빈칸이었다.
             // 위치는 손상 입력창의 "위치(m)" 칸(d.drawingPosition)에서 온다.
-            '구분':'신규', '구간': d.section || m.section || '', '부위별': d.part || d.component || '', '위치': d.drawingPosition || markerStationText(m, site),
+            '구분':'신규', '구간': d.section || m.section || '', '부위별': d.part || d.component || '', '위치': exportPositionText(d.drawingPosition || markerStationText(m, site)),
             '손상명': d.damageType || '', '조사지점': '지점 ' + m.num,
             '기존규모':'', '현재규모': d.measurement || '',
             '증감치수':'', '증감률':'', '증감상세':'', '증감여부':'신규',
@@ -11997,7 +12002,7 @@ document.addEventListener('click', function(e){
           if(countedDamageIds.has(d.id)) return;
           if(!d.damageType && !d.measurement && !d.cause) return;
           rows.push({
-            '구분':'미분류', '구간': d.section || m.section || '', '부위별': d.part || d.component || '', '위치': d.drawingPosition || markerStationText(m, site),
+            '구분':'미분류', '구간': d.section || m.section || '', '부위별': d.part || d.component || '', '위치': exportPositionText(d.drawingPosition || markerStationText(m, site)),
             '손상명': d.damageType || '(손상명 미입력)', '조사지점': '지점 ' + m.num,
             '기존규모':'', '현재규모': d.measurement || '',
             '증감치수':'', '증감률':'', '증감상세':'', '증감여부':'미분류(신규/기존 구분 필요)',
@@ -18511,7 +18516,7 @@ document.addEventListener('click', function(e){
             '프로젝트': project ? project.name : '', '시설물': site.name, 'ExistingDamage ID': ed.id,
             '구간': edSectionOf(ed),
             '기존 조사년도': ed.surveyYear || '', '현재 조사년도': new Date().getFullYear(),
-            '기존 위치': ed.drawingPosition || '', '현재 위치': '지점 ' + m.num,
+            '기존 위치': exportPositionText(ed.drawingPosition), '현재 위치': '지점 ' + m.num,
             '손상명': ed.damageName || '', '기존 규모': ed.measurement || '', '현재 규모': d.measurement || '',
             '증감량': cmp.unavailable ? '계산불가' : (cmp.delta > 0 ? '+' : '') + cmp.delta.toFixed(2),
             '증감률': cmp.unavailable ? '계산불가' : (cmp.percent > 0 ? '+' : '') + cmp.percent.toFixed(1) + '%',
