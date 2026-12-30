@@ -3941,7 +3941,7 @@ document.addEventListener('click', function(e){
   // 빌드 식별자 — service-worker.js 의 CACHE_NAME 과 함께 올린다. 진단로그의
   // "앱 시작" 항목에 찍혀서, 두 기기가 서로 다른 버전을 쓰고 있는지(=한쪽 PWA가
   // 옛 캐시를 물고 있는지) 바로 확인할 수 있다.
-  const PS_BUILD = 'v280';
+  const PS_BUILD = 'v281';
   try{ window.__PS_BUILD = PS_BUILD; }catch(e){}
   try{
     document.addEventListener('DOMContentLoaded', ()=>{
@@ -15077,9 +15077,39 @@ document.addEventListener('click', function(e){
     if(fmRefCancel) fmRefCancel.style.display = busy ? '' : 'none';
   }
 
-  // 시설물 기준점(시점·종점) 화면은 지금은 쓰지 않는다(데스크에 있음). 저장된 refPoints 자료는 그대로 두고 화면만 숨긴다.
-  // 다시 필요하면 PS_SHOW_REF_POINTS 를 true 로 바꾼다.
-  const PS_SHOW_REF_POINTS = false;
+  // 시설물 "정보 수정"의 기준점(시점·종점) 화면. false 로 바꾸면 화면만 숨는다(저장된 refPoints 자료는 그대로).
+  const PS_SHOW_REF_POINTS = true;
+
+  // 지도에만 찍은 지점의 시점거리(m): 시점 → 중간점 → 종점을 이은 선에 지점을 내려 잰다.
+  // 데스크(peachshot-desktop/sync/stationDistance.js)의 buildLine·locate 와 같은 공식이다. 고치면 양쪽을 같이 고칠 것.
+  // 시점·종점이 없거나, 선에서 25m 넘게 떨어졌거나, 양 끝 바깥으로 5m 넘게 벗어나면 믿기 어려워 null.
+  function mapStationOf(lat, lng, site){
+    if(lat == null || lng == null) return null;
+    const num = v => v != null && v !== '' && isFinite(Number(v));
+    const refs = refPointsOf(site).filter(r => r && num(r.lat) && num(r.lng));
+    const start = refs.filter(r => r.role === 'start').pop(), end = refs.filter(r => r.role === 'end').pop();
+    if(!start || !end) return null;
+    const RAD = Math.PI / 180, R = 6371008.8, lat0 = Number(start.lat), lng0 = Number(start.lng);
+    const xy = (a, b) => ({ x: (Number(b) - lng0) * RAD * R * Math.cos(lat0 * RAD), y: (Number(a) - lat0) * RAD * R });
+    const s0 = xy(start.lat, start.lng), e = xy(end.lat, end.lng);
+    const dx = e.x - s0.x, dy = e.y - s0.y, L2 = dx * dx + dy * dy;
+    if(!(L2 >= 1)) return null;
+    const mids = refs.filter(r => r.role === 'mid').map(r => { const q = xy(r.lat, r.lng); return { x: q.x, y: q.y, t: (q.x * dx + q.y * dy) / L2 }; }).sort((a, b) => a.t - b.t);
+    const pts = [s0, ...mids, e];
+    const p = xy(lat, lng);
+    let cum = 0, best = null;
+    for(let i = 0; i < pts.length - 1; i++){
+      const a = pts[i], b = pts[i + 1], vx = b.x - a.x, vy = b.y - a.y, len = Math.hypot(vx, vy);
+      const t = len > 0 ? ((p.x - a.x) * vx + (p.y - a.y) * vy) / (len * len) : 0;
+      const tc = Math.min(1, Math.max(0, t));
+      const d = Math.hypot(p.x - (a.x + tc * vx), p.y - (a.y + tc * vy));
+      if(!best || d < best.d - 1e-9) best = { i, t, tc, d, len, cum };
+      cum += len;
+    }
+    const outside = (best.i === 0 && best.t < 0) ? -best.t * best.len : ((best.i === pts.length - 2 && best.t > 1) ? (best.t - 1) * best.len : 0);
+    if(outside > 5 || best.d > 25) return null;
+    return Math.min(cum, Math.max(0, best.cum + best.tc * best.len));
+  }
   function renderRefPoints(site){
     if(!fmRefSection) return;
     fmRefSection.style.display = (site && PS_SHOW_REF_POINTS) ? '' : 'none';
@@ -15135,6 +15165,7 @@ document.addEventListener('click', function(e){
     try{ await saveState(); }catch(e){}
     // saveState는 지금 열려 있는 시설물만 큐에 넣는다 — 수정한 시설물이 다른 것일 수 있어 직접 큐에 넣는다.
     try{ queueEntitySyncForFacility(site); }catch(e){}
+    try{ renderLog(); }catch(e){}   // 지도 지점의 위치(m)가 기준점에 따라 바뀐다
   }
 
   async function deleteRefPoint(siteId, refId){
@@ -15284,6 +15315,9 @@ document.addEventListener('click', function(e){
     if(role !== 'mid' && had && !await psConfirm(label + '이 이미 저장되어 있습니다. 다시 지정해서 바꿀까요?')) return;
     refPick = { siteId: site.id, role, label };
     facilityModal.style.display = 'none';
+    // 지도를 눌러야 하므로 뒤에 남아 있는 시설물 목록·더보기 창도 닫는다(돌아오지 않게)
+    if(!document.body.classList.contains('pc-explorer-docked')) document.getElementById('siteModal').style.display = 'none';
+    moreReturnArmed = false; moreModal.dataset.explicitClose = '1'; moreModal.style.display = 'none';
     updatePcExplorerDocking();
     // 지정할 시설물이 지금 열려 있는 시설물이 아니면 "전환"과 같은 순서로 연다
     if(currentSiteId !== site.id){
@@ -20941,8 +20975,13 @@ document.addEventListener('click', function(e){
   }
 
   // 지점이 놓인 도면에 보정값이 있으면 위치(m)를 정수 글자로 돌려준다. 없으면 ''.
+  // 지도에만 찍은 지점은 시설물 시점·종점을 기준으로 GPS 좌표에서 계산한다.
   function markerStationText(m, site){
     try{
+      if(m && site && m.xPct == null){
+        const d = mapStationOf(m.lat, m.lng, site);
+        return d == null ? '' : String(Math.round(d));
+      }
       if(!m || m.xPct == null || m.yPct == null || !site) return '';
       const dr = (site.drawings || []).find(x => x.id === m.drawingId);
       if(!dr || !calibUsable(dr.calib)) return '';
@@ -20963,6 +21002,10 @@ document.addEventListener('click', function(e){
       }
       return markerStationText(m, site);
     }catch(e){ return ''; }
+  }
+  // GPS 로 계산한 값은 오차가 있어 화면에서는 앞에 "약"을 붙인다 (직접 입력·전차 값은 그대로).
+  function approxPositionText(m, txt, site){
+    return (txt && m && m.xPct == null && txt === positionDisplayText(markerStationText(m, site))) ? '약 ' + txt : txt;
   }
   // 숫자·범위만 있으면 뒤에 m 를 붙여 보여 준다 (64 → 64m, 64~72 → 64~72m)
   function positionDisplayText(s){
@@ -22351,7 +22394,7 @@ document.addEventListener('click', function(e){
       const tdPos = document.createElement('td');
       const posList = Array.from(new Set(allDamages.map(d => damagePositionText(m, d, _tblSite)).filter(Boolean)));
       if(posList.length === 0){ const st = markerStationText(m, _tblSite); if(st) posList.push(st); }
-      tdPos.textContent = posList.map(positionDisplayText).join(', ') || '-';
+      tdPos.textContent = posList.map(t => approxPositionText(m, positionDisplayText(t), _tblSite)).join(', ') || '-';
       tr.appendChild(tdPos);
 
       const tdMeas = document.createElement('td');
@@ -22523,7 +22566,7 @@ document.addEventListener('click', function(e){
     const timeTxt = t ? t.toLocaleTimeString('ko-KR', {hour:'2-digit', minute:'2-digit'}) : '';
     // 위치(m)가 있으면 시간 자리에 위치를 보여 준다 (한 줄 행이라 칸이 없다). 시간은 칸을 길게 누르면(title)·상세창에서 본다.
     const _listSite = currentSiteObj();
-    const posTxt = positionDisplayText(rep ? damagePositionText(m, rep, _listSite) : markerStationText(m, _listSite));
+    const posTxt = approxPositionText(m, positionDisplayText(rep ? damagePositionText(m, rep, _listSite) : markerStationText(m, _listSite)), _listSite);
     if(posTxt){
       timeEl.textContent = posTxt;
       timeEl.classList.add('pos');
@@ -23859,7 +23902,7 @@ document.addEventListener('click', function(e){
     const m = markers.find(x=>x.id===markerId);
     if(!m) return;
     const _stationTxt = markerStationText(m, currentSiteObj());   // 도면 눈금 보정이 있으면 "위치 64m"를 같이 보여 준다
-    previewTitle.textContent = '지점 ' + m.num + ' · 사진 ' + (m.photos ? m.photos.length : 0) + '장 · 위치신뢰도 ' + computeLocationTrust(m) + (_stationTxt ? ' · 위치 ' + _stationTxt + 'm' : '') + (m.address ? ' · ' + m.address : '');
+    previewTitle.textContent = '지점 ' + m.num + ' · 사진 ' + (m.photos ? m.photos.length : 0) + '장 · 위치신뢰도 ' + computeLocationTrust(m) + (_stationTxt ? ' · 위치 ' + (m.xPct == null ? '약 ' : '') + _stationTxt + 'm' : '') + (m.address ? ' · ' + m.address : '');
     previewGrid.innerHTML = '';
     // 전차 손상을 보고 미리 찍은 지점이면 맨 위에 전차 사진·전차 내용 카드 — 맞는지 확인한 뒤 아래 [사진 추가 촬영]으로 금회 사진을 찍는다
     try{ const pc = buildPriorCard(m); if(pc) previewGrid.appendChild(pc); }catch(e){ console.warn('전차 카드 실패', e); }
