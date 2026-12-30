@@ -3941,7 +3941,7 @@ document.addEventListener('click', function(e){
   // 빌드 식별자 — service-worker.js 의 CACHE_NAME 과 함께 올린다. 진단로그의
   // "앱 시작" 항목에 찍혀서, 두 기기가 서로 다른 버전을 쓰고 있는지(=한쪽 PWA가
   // 옛 캐시를 물고 있는지) 바로 확인할 수 있다.
-  const PS_BUILD = 'v279';
+  const PS_BUILD = 'v280';
   try{ window.__PS_BUILD = PS_BUILD; }catch(e){}
   try{
     document.addEventListener('DOMContentLoaded', ()=>{
@@ -26980,6 +26980,7 @@ document.addEventListener('click', function(e){
   async function showSwUpdateBanner(reg){
     if(document.getElementById('swUpdateBanner')) return;
     const rn = await loadReleaseNotes();
+    if(rn && rn.build === PS_BUILD) return;   // 지금 화면이 이미 최신이면 새로고침을 권하지 않는다(아래 '업데이트됨' 안내가 맡는다)
     if(document.getElementById('swUpdateBanner')) return;
     const bar = document.createElement('div');
     bar.id = 'swUpdateBanner';
@@ -27015,10 +27016,51 @@ document.addEventListener('click', function(e){
   }
   try{ window.__psShowUpdateBanner = showSwUpdateBanner; }catch(e){}   // 시험용
 
+  // 앱을 새로 열면 최신 화면을 바로 받아 오므로 위 배너가 뜰 틈이 없다 — 버전이 바뀐 뒤 처음 열 때 한 번 알려 준다.
+  async function showUpdatedNotice(){
+    const KEY = 'psLastSeenBuild';
+    let last = null;
+    try{ last = localStorage.getItem(KEY); }catch(e){ return; }
+    // 저장된 값이 없어도 서비스워커가 이미 이 화면을 맡고 있으면 전부터 쓰던 기기다(이 안내가 생기기 전 버전에서 올라온 경우)
+    const usedBefore = !!last || !!(navigator.serviceWorker && navigator.serviceWorker.controller);
+    try{ localStorage.setItem(KEY, PS_BUILD); }catch(e){ return; }
+    if(!usedBefore || last === PS_BUILD) return;
+    const rn = await loadReleaseNotes();
+    if(document.getElementById('psUpdatedNotice')) return;
+    const bar = document.createElement('div');
+    bar.id = 'psUpdatedNotice';
+    bar.style.cssText = 'position:fixed; left:0; right:0; top:var(--sat); z-index:99999; background:var(--amber,#f0ad4e); color:var(--on-amber); padding:10px 14px; display:flex; flex-direction:column; gap:6px; font-size:13px; box-shadow:0 2px 8px rgba(0,0,0,.25);';
+    const head = document.createElement('div');
+    head.style.cssText = 'font-size:14px; font-weight:700;';
+    head.textContent = '✓ ' + PS_BUILD + ' 업데이트 완료';
+    bar.appendChild(head);
+    if(rn && rn.build === PS_BUILD){
+      const ul = document.createElement('ul');
+      ul.style.cssText = 'margin:0; padding-left:18px; line-height:1.55;';
+      rn.notes.forEach(t=>{ const li = document.createElement('li'); li.textContent = t; ul.appendChild(li); });
+      bar.appendChild(ul);
+    }
+    const ok = document.createElement('button');
+    ok.type = 'button';
+    ok.textContent = '확인';
+    ok.style.cssText = 'align-self:flex-start; padding:6px 16px; border-radius:6px; border:none; background:var(--on-amber); color:#fff; cursor:pointer; font-weight:600;';
+    ok.addEventListener('click', ()=> bar.remove());
+    bar.appendChild(ok);
+    document.body.appendChild(bar);
+  }
+
   if('serviceWorker' in navigator){
     window.addEventListener('load', ()=>{
+      showUpdatedNotice();
       navigator.serviceWorker.register('./service-worker.js').then(reg=>{
         if(!reg) return;
+        // 앱을 끄지 않고 다시 꺼내 쓰면 브라우저가 새 버전을 확인하지 않는다 — 화면에 다시 나올 때 확인한다(1분에 한 번까지).
+        let lastCheck = Date.now();
+        document.addEventListener('visibilitychange', ()=>{
+          if(document.visibilityState !== 'visible' || !navigator.onLine || Date.now() - lastCheck < 60000) return;
+          lastCheck = Date.now();
+          try{ const q = reg.update(); if(q && q.catch) q.catch(()=>{}); }catch(e){}
+        });
         if(reg.waiting && navigator.serviceWorker.controller){
           showSwUpdateBanner(reg);
         }
