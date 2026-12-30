@@ -3393,7 +3393,7 @@ body{ background:#fff; background-image:none; }
         </button>
         <button class="more-item" id="btnTrash">
           <span class="more-item-title">🗑️ 휴지통</span>
-          <span class="more-item-desc">삭제한 지점·시설물을 복원하거나 완전히 삭제</span>
+          <span class="more-item-desc">삭제한 지점·사진·손상기록·전차 손상·시설물 복원</span>
         </button>
         <div class="more-section-label">📥 가져오기</div>
         <button class="more-item role-gated" id="btnPriorImport">
@@ -3741,6 +3741,7 @@ body{ background:#fff; background-image:none; }
 <!-- 전차 사진 크게 보기 -->
 <div id="priorPhotoViewer" style="display:none; position:fixed; inset:0; z-index:100200; background:rgba(0,0,0,0.92); flex-direction:column; align-items:center; justify-content:center; padding:12px; box-sizing:border-box;">
   <div id="priorViewerCaption" style="color:#fff; font-size:13px; margin-bottom:8px; text-align:center; max-width:100%;"></div>
+  <div style="color:#bbb; font-size:11px; margin-bottom:6px;">두 손가락으로 벌리거나 두 번 누르면 확대됩니다</div>
   <img id="priorViewerImg" alt="전차 사진" style="max-width:100%; max-height:calc(100% - 110px); object-fit:contain; border-radius:6px;">
   <div style="display:flex; gap:8px; margin-top:10px;">
     <button class="ghost" id="priorViewerPrev" type="button">◀ 이전</button>
@@ -3939,7 +3940,7 @@ document.addEventListener('click', function(e){
   // 빌드 식별자 — service-worker.js 의 CACHE_NAME 과 함께 올린다. 진단로그의
   // "앱 시작" 항목에 찍혀서, 두 기기가 서로 다른 버전을 쓰고 있는지(=한쪽 PWA가
   // 옛 캐시를 물고 있는지) 바로 확인할 수 있다.
-  const PS_BUILD = 'v276';
+  const PS_BUILD = 'v277';
   try{ window.__PS_BUILD = PS_BUILD; }catch(e){}
   try{
     document.addEventListener('DOMContentLoaded', ()=>{
@@ -17882,17 +17883,40 @@ document.addEventListener('click', function(e){
   });
 
   // ---------- 휴지통 ----------
+  // 삭제한 전차(기존) 손상: 지울 때 표시만 하고 원본은 남아 있으므로 여기서 되살린다
+  function renderDeletedPriors(){
+    existingDamages.filter(d => d && d.isDeleted).forEach(d=>{
+      const row = document.createElement('div');
+      row.className = 'audit-row';
+      const info = document.createElement('span');
+      const n = (d.photos || []).filter(p => p && p.prior).length;
+      info.textContent = '전차(기존) 손상 ' + priorEdLabel(d) + (n ? ' · 사진 ' + n + '장' : '');
+      const btn = document.createElement('button');
+      btn.className = 'log-btn'; btn.textContent = '복원';
+      btn.addEventListener('click', ()=>{
+        d.isDeleted = false; d.updatedAt = new Date().toISOString();
+        logActivity('복원', '기존손상 ' + (d.damageName || d.id));
+        renderExistingDamages(); renderTrash(); saveState();
+      });
+      row.appendChild(info); row.appendChild(btn);
+      trashBody.appendChild(row);
+    });
+  }
+
   function renderTrash(){
-    if(trash.length === 0){
+    if(trash.length === 0 && !existingDamages.some(d => d && d.isDeleted)){
       trashBody.innerHTML = '<div class="log-empty">휴지통이 비어 있습니다.</div>';
       return;
     }
     trashBody.innerHTML = '';
+    renderDeletedPriors();
     trash.slice().reverse().forEach(item=>{
       const row = document.createElement('div');
       row.className = 'audit-row';
       const label = item.type === 'marker'
         ? '지점 ' + item.data.num + ' (사진 ' + (item.data.photos||[]).length + '장)'
+        : item.type === 'damage'
+        ? '지점 ' + item.markerNum + '의 손상기록 (' + [item.data.component, item.data.damageType || '손상명 없음', item.data.measurement].filter(Boolean).join(' ') + ')'
         : '지점 ' + item.markerNum + '의 사진 1장';
       const info = document.createElement('span');
       info.textContent = label + ' · 삭제일 ' + new Date(item.deletedAt).toLocaleString('ko-KR');
@@ -17935,9 +17959,14 @@ document.addEventListener('click', function(e){
     } else if(item.type === 'photo'){
       const m = markers.find(x=>x.id===item.markerId);
       if(m){ m.photos.push(item.data); } else { alert('원래 지점이 이미 삭제되어 사진만 복원할 수 없습니다.'); return; }
+    } else if(item.type === 'damage'){
+      const m = markers.find(x=>x.id===item.markerId);
+      const ph = m && (m.photos || []).find(x=>x.id===item.photoId);
+      if(!ph){ alert('원래 사진이 삭제되어 손상기록을 복원할 수 없습니다. 사진을 먼저 복원해 주세요.'); return; }
+      (ph.damages || (ph.damages = [])).push(item.data);
     }
     trash = trash.filter(x=>x!==item);
-    logActivity('복원', item.type === 'marker' ? '지점 ' + item.data.num : '사진 1장');
+    logActivity('복원', item.type === 'marker' ? '지점 ' + item.data.num : item.type === 'damage' ? '손상기록 1건' : '사진 1장');
     renderMarkers(); renderMapMarkers(); renderLog(); updateCounts(); renderTrash(); saveState();
   }
 
@@ -19204,6 +19233,7 @@ document.addEventListener('click', function(e){
     document.getElementById('priorViewerCaption').textContent = priorEdLabel(ed) + (ph && ph.name ? ' · ' + ph.name : '');
     document.getElementById('priorViewerCount').textContent = (priorViewer.idx + 1) + ' / ' + photos.length;
     const img = document.getElementById('priorViewerImg');
+    priorZoom.reset();
     img.removeAttribute('src');
     const url = ph ? await priorPhotoUrl(ph) : '';
     if(url) img.src = url; else document.getElementById('priorViewerCaption').textContent += ' — 사진이 이 기기에 없습니다(온라인에서 열면 받아옵니다)';
@@ -19212,6 +19242,44 @@ document.addEventListener('click', function(e){
   document.getElementById('priorViewerPrev').addEventListener('click', ()=>{ priorViewer.idx = Math.max(0, priorViewer.idx - 1); priorViewerRender(); });
   document.getElementById('priorViewerNext').addEventListener('click', ()=>{ const n = (priorViewer.ed.photos || []).filter(p => p && p.prior).length; priorViewer.idx = Math.min(n - 1, priorViewer.idx + 1); priorViewerRender(); });
   document.getElementById('priorPhotoViewer').addEventListener('click', (e)=>{ if(e.target.id === 'priorPhotoViewer') document.getElementById('priorPhotoViewer').style.display = 'none'; });
+  // 전차 사진 확대: 두 손가락으로 벌리기 · 두 번 눌러 확대/원래대로 · 확대한 상태에서 끌어 이동 (화면 전체 확대는 꺼져 있어 사진에 직접 넣는다)
+  const priorZoom = (function(){
+    const img = document.getElementById('priorViewerImg');
+    let k = 1, x = 0, y = 0, lastTap = 0, moved = false, base = null;
+    const pts = new Map();
+    img.style.touchAction = 'none'; img.style.userSelect = 'none'; img.draggable = false; img.style.cursor = 'zoom-in';
+    function apply(){
+      if(k <= 1){ k = 1; x = 0; y = 0; }
+      else { const mx = img.offsetWidth * (k - 1) / 2, my = img.offsetHeight * (k - 1) / 2; x = Math.max(-mx, Math.min(mx, x)); y = Math.max(-my, Math.min(my, y)); }
+      img.style.transform = k === 1 ? '' : 'translate(' + x + 'px,' + y + 'px) scale(' + k + ')';
+    }
+    function reset(){ k = 1; x = 0; y = 0; pts.clear(); base = null; apply(); }
+    const mid = a => ({ x:(a[0].x + a[1].x) / 2, y:(a[0].y + a[1].y) / 2, d: Math.hypot(a[0].x - a[1].x, a[0].y - a[1].y) || 1 });
+    img.addEventListener('pointerdown', (e)=>{
+      e.preventDefault(); try{ img.setPointerCapture(e.pointerId); }catch(_){}
+      pts.set(e.pointerId, { x:e.clientX, y:e.clientY }); moved = pts.size > 1;
+      base = pts.size === 2 ? Object.assign(mid([...pts.values()]), { k, px:x, py:y }) : null;
+    });
+    img.addEventListener('pointermove', (e)=>{
+      const prev = pts.get(e.pointerId); if(!prev) return;
+      const cur = { x:e.clientX, y:e.clientY }; pts.set(e.pointerId, cur);
+      if(Math.hypot(cur.x - prev.x, cur.y - prev.y) > 4) moved = true;
+      if(pts.size === 2 && base){
+        const m = mid([...pts.values()]);
+        k = Math.max(1, Math.min(6, base.k * m.d / base.d)); x = base.px + (m.x - base.x); y = base.py + (m.y - base.y); apply();
+      } else if(pts.size === 1 && k > 1){ x += cur.x - prev.x; y += cur.y - prev.y; apply(); }
+    });
+    function end(e){
+      if(!pts.delete(e.pointerId)) return;
+      base = null;
+      if(e.type !== 'pointerup' || pts.size || moved) return;
+      const now = Date.now();
+      if(now - lastTap < 320){ k = k > 1 ? 1 : 2.5; x = 0; y = 0; apply(); lastTap = 0; } else lastTap = now;
+    }
+    img.addEventListener('pointerup', end);
+    img.addEventListener('pointercancel', end);
+    return { reset };
+  })();
   // 작은 사진 줄(체크리스트·손상기록 비교 카드에서 같이 씀)
   function priorBuildPhotoStrip(ed, size){
     const photos = (ed && ed.photos || []).filter(p => p && p.prior);
@@ -23869,7 +23937,7 @@ document.addEventListener('click', function(e){
       const SCENIC_BASE = ['시점', '종점', '전체전경'];
       const SCENIC_BY_TYPE = {
         '사면': ['상부', '하부', '측면', '진입부', '소단', '산마루', '하단부', '배수시설', '보호시설(낙석방지망·울타리)', '암반 노출부'],
-        '옹벽': ['전면부', '지반·기초부', '주변영향인자(배수시설)', '주변영향인자(사면상태)', '주변영향인자(부대시설)', '공중이용부위', '기타']
+        '옹벽': ['전면부', '배면부', '지반·기초부', '주변영향인자(배수시설)', '주변영향인자(사면상태)', '주변영향인자(부대시설)', '공중이용부위', '기타']
       };
       function scenicParts(site){
         const t = String((site && site.facilityType) || '');
@@ -23896,6 +23964,19 @@ document.addEventListener('click', function(e){
         const disabledParts = new Set(
           partOptions.filter(part => stdList.filter(x=>x.component===part).every(x=>x.enabled===false))
         );
+        // 부위 선택지는 기존·신규가 같다. 옹벽은 배면부를 더하고, 이 시설물의 전차 손상에 적힌 부위도 함께 보여 준다.
+        if(usingStandard){
+          const addPart = n => { if(n && !partOptions.includes(n)) partOptions.push(n); };
+          if(/옹벽/.test(String((site && site.facilityType) || '')) && !partOptions.includes('배면부')){
+            const at = partOptions.indexOf('전면부');
+            partOptions.splice(at >= 0 ? at + 1 : partOptions.length, 0, '배면부');
+          }
+          const flat = v => String(v || '').replace(/[\s·・\-]/g, '');
+          existingDamages.filter(x => x && !x.isDeleted).forEach(x => {
+            const n = priorPartOf(x);
+            if(n && n.length <= 10 && !partOptions.some(o => flat(o).indexOf(flat(n)) >= 0 || flat(n).indexOf(flat(o)) >= 0)) addPart(n);
+          });
+        }
         const disabledTypes = new Set(
           usingStandard ? stdList.filter(x=>x.enabled===false).map(x=>x.damageType) : []
         );
@@ -24259,7 +24340,8 @@ document.addEventListener('click', function(e){
 
           // 부위가 결정되면 그 부위에 등록된 손상명만 보여준다(부위→손상명 순서, 손상이 부위를
           // 만들지 않는다 — 명령문 9번). 부위 목록이 없는 경우(기준DB 미연결)는 종전과 동일하게 전체 표시.
-          const partFilteredTypes = (usingStandard && d.component)
+          // 기준 목록에 손상이 없는 부위(배면부·직접입력 부위)는 전체 손상명을 보여 준다
+          const partFilteredTypes = (usingStandard && d.component && stdList.some(x => x.component === d.component))
             ? typeOptions.filter(t => t === '기타' || customDamageTypes.includes(t) || stdList.some(x => x.damageType === t && x.component === d.component))
             : typeOptions;
           // 비활성화된 손상명은 신규 선택지에서 숨기되, 이미 이 기록에 선택되어 있다면 계속 보여준다.
@@ -24654,8 +24736,13 @@ document.addEventListener('click', function(e){
           delRecBtn.style.color = 'var(--danger)';
           delRecBtn.style.marginTop = '6px';
           delRecBtn.textContent = '이 손상기록 삭제';
-          delRecBtn.addEventListener('click', ()=>{
-            p.damages.splice(dIdx, 1);
+          delRecBtn.addEventListener('click', async ()=>{
+            // 내용이 있는 기록은 한 번 더 묻고, 지운 기록은 휴지통에서 되살릴 수 있게 담아 둔다
+            const filled = !!(d.damageType || d.measurement || d.existingDamageId || d.cause || d.investigatorComment);
+            if(filled && !await psConfirm('이 손상기록을 삭제할까요?\n(휴지통에서 복원할 수 있습니다)')) return;
+            const at = p.damages.indexOf(d); if(at < 0) return;
+            p.damages.splice(at, 1);
+            if(filled) trash.push({ type:'damage', data: d, markerId: m.id, photoId: p.id, markerNum: m.num, deletedAt: new Date().toISOString() });
             logActivity('손상기록 삭제', '지점 ' + m.num + ' ' + (d.damageType || '(종류 미지정)'));
             renderDamageRecords();
             saveState();
