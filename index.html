@@ -3940,7 +3940,7 @@ document.addEventListener('click', function(e){
   // 빌드 식별자 — service-worker.js 의 CACHE_NAME 과 함께 올린다. 진단로그의
   // "앱 시작" 항목에 찍혀서, 두 기기가 서로 다른 버전을 쓰고 있는지(=한쪽 PWA가
   // 옛 캐시를 물고 있는지) 바로 확인할 수 있다.
-  const PS_BUILD = 'v277';
+  const PS_BUILD = 'v278';
   try{ window.__PS_BUILD = PS_BUILD; }catch(e){}
   try{
     document.addEventListener('DOMContentLoaded', ()=>{
@@ -17471,10 +17471,9 @@ document.addEventListener('click', function(e){
     markers.forEach(m=>{
       const photos = m.photos || [];
       if(photos.length === 0){ noPhoto.push(m); return; }
+      // "미입력"은 지점 단위로 센다(추가 사진은 손상기록이 없는 것이 정상). v122: 빈 손상 기록(v118)만 있으면 미입력, 부위만 골랐으면 상태양호로 입력된 것.
+      if(!photos.some(p => (p.damages || []).some(d => d && (d.damageType || d.component)))) noDamageInfo.push({ m });
       photos.forEach((p, idx)=>{
-        // v122: 촬영 직후 자동으로 열리는 빈 손상 기록(v118)만 있는 사진도 "미입력"으로 센다. 부위만 골랐으면 상태양호로 입력된 것.
-        const hasDamage = !!(p.damages && p.damages.some(d => d && (d.damageType || d.component)));
-        if(!hasDamage) noDamageInfo.push({ m, idx });
         if(p.quality && p.quality.warnings && p.quality.warnings.length){
           qualityIssues.push({ m, idx, warnings: p.quality.warnings });
         }
@@ -17531,8 +17530,8 @@ document.addEventListener('click', function(e){
     html += section('사진 없는 지점', noPhoto.length,
       noPhoto.map(m => '<div class="audit-row"><span>지점 ' + m.num + '</span><button class="log-btn" data-jump="' + m.id + '">보기</button></div>').join('')
     );
-    html += section('손상정보 미입력 사진', noDamageInfo.length,
-      noDamageInfo.map(x => '<div class="audit-row"><span>지점 ' + x.m.num + ' · 사진 ' + (x.idx+1) + '</span><button class="log-btn" data-jump="' + x.m.id + '">보기</button></div>').join('')
+    html += section('손상정보 미입력 지점', noDamageInfo.length,
+      noDamageInfo.map(x => '<div class="audit-row"><span>지점 ' + x.m.num + '</span><button class="log-btn" data-jump="' + x.m.id + '">보기</button></div>').join('')
     );
     html += section('화질 경고 사진', qualityIssues.length,
       qualityIssues.map(x => '<div class="audit-row"><span>지점 ' + x.m.num + ' · 사진 ' + (x.idx+1) + ' — ' + x.warnings.join(', ') + '</span><button class="log-btn" data-jump="' + x.m.id + '">보기</button></div>').join('')
@@ -17673,7 +17672,7 @@ document.addEventListener('click', function(e){
     let html = '<div class="hint">시설물 "' + escapeHtml(site.name) + '" · 조사점 ' + site.markers.length + '개, 사진 ' +
       site.markers.reduce((s,m)=>s+(m.photos||[]).length,0) + '장</div>';
     html += row(noPhoto.length === 0, '사진 없는 지점 ' + noPhoto.length + '건');
-    html += row(noDamageInfo.length === 0, '손상정보 미입력 사진 ' + noDamageInfo.length + '건');
+    html += row(noDamageInfo.length === 0, '손상정보 미입력 지점 ' + noDamageInfo.length + '건');
     html += row(qualityIssues.length === 0, '화질 경고 ' + qualityIssues.length + '건');
     html += row(dupLocations.length === 0, '중복 위치 의심 ' + dupLocations.length + '건');
     html += row(lowTrust.length === 0, '위치 신뢰도 낮음 ' + lowTrust.length + '건');
@@ -17700,10 +17699,10 @@ document.addEventListener('click', function(e){
         const photos = m.photos || [];
         if(photos.length === 0) noPhoto++;
         totalPhotos += photos.length;
+        if(photos.length && !photos.some(p => (p.damages || []).length)) noDamageInfo++;
         photos.forEach(p=>{
           const dmg = p.damages || [];
           totalDamages += dmg.length;
-          if(dmg.length === 0) noDamageInfo++;
           dmg.forEach(d=>{
             if(d.damageOrigin === 'NEW') newDamageCount++;
             else if(d.damageOrigin === 'EXISTING') existingLinkedCount++;
@@ -17735,7 +17734,7 @@ document.addEventListener('click', function(e){
       '개 · 조사점 ' + summary.totalPoints + '개 · 사진 ' + summary.totalPhotos + '장 · 손상 ' + summary.totalDamages + '건</div>';
     html += row(summary.incompleteFacilities === 0, '기본정보 미입력 시설물 ' + summary.incompleteFacilities + '개');
     html += row(summary.noPhoto === 0, '사진 없는 지점 ' + summary.noPhoto + '건');
-    html += row(summary.noDamageInfo === 0, '손상정보 미입력 사진 ' + summary.noDamageInfo + '건');
+    html += row(summary.noDamageInfo === 0, '손상정보 미입력 지점 ' + summary.noDamageInfo + '건');
     if(summary.incompleteFacilities + summary.noPhoto + summary.noDamageInfo === 0){
       html += '<div class="audit-ok" style="margin-top:10px;">✓ 누락사항이 없습니다.</div>';
     } else {
@@ -24831,9 +24830,9 @@ document.addEventListener('click', function(e){
       // 조회 전용 계정이거나 이미 손상이 있으면 하지 않고, 사진당 한 번만 한다.
       if(freshPhotoIds.has(p.id) && idx === previewSelIdx){
         freshPhotoIds.delete(p.id);
-        // 전차 손상을 보고 미리 찍은 지점은 손상기록이 이미 다른 사진에 있으면(전차값으로 채워져 있음) 또 만들지 않는다 — 한 지점에 사진을 여러 장 찍어도 기록은 하나
-        const _hasPriorRec = !!m.priorId && (m.photos || []).some(op => op !== p && (op.damages || []).length);
-        if(!p.damages.length && !_hasPriorRec && !document.body.classList.contains('viewer-mode')) addDamageBtn.click();
+        // 지점 하나 = 손상 하나: 이 지점의 다른 사진에 손상기록이 있으면 지금 사진은 같은 손상의 추가 사진이므로 또 만들지 않는다 (다른 손상은 새 지점을 찍는다)
+        const _hasRec = (m.photos || []).some(op => op !== p && (op.damages || []).length);
+        if(!p.damages.length && !_hasRec && !document.body.classList.contains('viewer-mode')) addDamageBtn.click();
       }
 
       const note = document.createElement('textarea');
