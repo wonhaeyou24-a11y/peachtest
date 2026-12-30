@@ -10537,6 +10537,7 @@ document.addEventListener('click', function(e){
     let statusLabel = '☁️ 클라우드 동기화 완료';
     let statusColor = '#1F8A4C';
     if(!navigator.onLine){ statusLabel = '⚡ 오프라인 모드 (로컬 IndexedDB 안전 보존)'; statusColor = '#f39c12'; }
+    else if(!supabaseSession){ statusLabel = '로그인 안 됨 · 이 기기에만 저장 중'; statusColor = '#f39c12'; }
     else if(conflicts.length > 0){ statusLabel = `⚠️ 동시성 충돌 감지 (${conflicts.length}건)`; statusColor = '#e74c3c'; }
     else if(syncState.status === 'syncing'){ statusLabel = '🔄 클라우드와 동기화 진행 중…'; statusColor = 'var(--amber-text)'; }
     else if(syncState.status === 'failed'){ statusLabel = '❌ 동기화 실패 (로컬 데이터는 안전합니다)'; statusColor = '#e74c3c'; }
